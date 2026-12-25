@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "category": "misc",
+    "ingredients": [
+        { "item": "minecraft:paper" },
+        { "item": "minecraft:stick" },
+        { "item": "minecraft:feather" }
+    ],
+    "result": {
+        "item": "pupsipaintings:paint_set"
+    }
+}

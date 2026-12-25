@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/cut",
+    "textures": {
+        "back": "minecraft:block/spruce_planks",
+        "rim": "minecraft:block/gold_block",
+        "face": "minecraft:block/polished_blackstone",
+        "ink": "minecraft:block/gold_block"
+    }
+}

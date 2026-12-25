@@ -1,0 +1,68 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.54'
+}
+
+version = modVersion
+group = 'dev.pupsilandia.paintings'
+
+base {
+    archivesName = "pupsipaintings-forge-${minecraftVersion}"
+}
+
+if (JavaVersion.current() != JavaVersion.VERSION_17) {
+    throw new GradleException('PupsiPaintings requires JDK 17. Set JAVA_HOME to your JDK 17 installation and retry.')
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    mappings channel: 'official', version: minecraftVersion
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            mods {
+                pupsipaintings {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+        }
+
+        server {
+            workingDirectory project.file('run/server')
+            args '--nogui'
+        }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}"
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def modProperties = [
+        modVersion: modVersion,
+        minecraftVersion: minecraftVersion,
+        forgeVersion: forgeVersion
+    ]
+    inputs.properties modProperties
+    filesMatching('META-INF/mods.toml') {
+        expand modProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from('LICENSE')
+    finalizedBy 'reobfJar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

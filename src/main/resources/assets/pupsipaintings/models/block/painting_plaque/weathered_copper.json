@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/bolted",
+    "textures": {
+        "back": "minecraft:block/oxidized_copper",
+        "rim": "minecraft:block/oxidized_cut_copper",
+        "face": "minecraft:block/weathered_copper",
+        "ink": "minecraft:block/copper_block"
+    }
+}

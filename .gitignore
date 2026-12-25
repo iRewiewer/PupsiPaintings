@@ -1,0 +1,9 @@
+/.gradle/
+/build/
+/run/
+/.idea/
+/.vscode/
+*.iml
+/branding/pupsipaintings-curseforge-400.png
+/branding/pupsipaintings-curseforge-400-transparent.png
+/branding/pupsipaintings-transparent.png

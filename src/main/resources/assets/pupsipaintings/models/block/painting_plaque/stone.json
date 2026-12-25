@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/cut",
+    "textures": {
+        "back": "minecraft:block/stone_bricks",
+        "rim": "minecraft:block/chiseled_stone_bricks",
+        "face": "minecraft:block/smooth_stone",
+        "ink": "minecraft:block/deepslate"
+    }
+}

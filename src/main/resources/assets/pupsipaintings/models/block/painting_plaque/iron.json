@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/bolted",
+    "textures": {
+        "back": "minecraft:block/iron_block",
+        "rim": "minecraft:block/polished_andesite",
+        "face": "minecraft:block/iron_block",
+        "ink": "minecraft:block/polished_blackstone"
+    }
+}

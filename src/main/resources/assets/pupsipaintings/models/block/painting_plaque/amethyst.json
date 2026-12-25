@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/cut",
+    "textures": {
+        "back": "minecraft:block/polished_blackstone",
+        "rim": "minecraft:block/amethyst_block",
+        "face": "minecraft:block/purple_terracotta",
+        "ink": "minecraft:block/quartz_block_bottom"
+    }
+}

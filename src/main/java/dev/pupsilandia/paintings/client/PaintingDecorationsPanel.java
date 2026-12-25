@@ -1,0 +1,463 @@
+package dev.pupsilandia.paintings.client;
+
+import dev.pupsilandia.paintings.PaintingFrame;
+import dev.pupsilandia.paintings.PaintingFrameSize;
+import dev.pupsilandia.paintings.PaintingFraming;
+import dev.pupsilandia.paintings.PaintingPanels;
+import dev.pupsilandia.paintings.PaintingPlaque;
+import dev.pupsilandia.paintings.PaintingPlaque.TextPosition;
+import dev.pupsilandia.paintings.client.PaintPreviewTexture.Viewport;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
+
+final class PaintingDecorationsPanel extends AbstractContainerEventHandler {
+    private static final PaintingFrame[] FRAMES = PaintingFrame.values();
+    private static final PaintingFrameSize[] FRAME_SIZES = PaintingFrameSize.values();
+    private static final TextPosition[] TEXT_POSITIONS = TextPosition.values();
+    private static final int PANEL_WIDTH = 560;
+    private static final int PANEL_HEIGHT = 298;
+    private static final int PADDING = 12;
+    private static final int COLUMN_GAP = 12;
+    private static final int PREVIEW_INSET = 8;
+    private static final int BUTTON_HEIGHT = 20;
+    private static final int CONTROL_GAP = 2;
+    private static final int TEXT_COLOR = 0xffe6e9f1;
+
+    private final Font font;
+    private final int artworkWidth;
+    private final int artworkHeight;
+    private final Supplier<ResourceLocation> texture;
+    private final PaintingPanels panels;
+    private final Consumer<Draft> saveDraft;
+    private final Runnable close;
+    private final PaintCanvasView previewView = new PaintCanvasView();
+    private PaintingFrame frameStyle;
+    private PaintingFrameSize frameSize;
+    private boolean outsidePicture;
+    private String descriptionDraft;
+    private int plaqueStyle;
+    private TextPosition plaqueTextPosition;
+    private int panelIndex;
+    private List<AbstractWidget> widgets = List.of();
+    private Button framePrevious;
+    private Button frameNext;
+    private FrameSizeSlider sizeSlider;
+    private Checkbox outsideCheckbox;
+    private Button plaquePrevious;
+    private Button plaqueNext;
+    private Button textPositionButton;
+    @Nullable private Button panelButton;
+    private MultiLineEditBox description;
+    private Button back;
+    private int x;
+    private int y;
+    private int panelWidth;
+    private int panelHeight;
+    private int previewX;
+    private int previewY;
+    private int previewWidth;
+    private int previewHeight;
+    private int controlsX;
+    private int controlsWidth;
+    private boolean panningPreview;
+
+    PaintingDecorationsPanel(Font font, int width, int height, PaintingFraming framing, PaintingPlaque plaque,
+                             int artworkWidth, int artworkHeight, Supplier<ResourceLocation> texture,
+                             PaintingPanels panels, int plaquePanel, Consumer<Draft> saveDraft, Runnable close) {
+        this.font = font;
+        this.artworkWidth = artworkWidth;
+        this.artworkHeight = artworkHeight;
+        this.texture = texture;
+        this.panels = panels;
+        this.panelIndex = Mth.clamp(plaquePanel, 0, panels.count() - 1);
+        this.saveDraft = saveDraft;
+        this.close = close;
+        frameStyle = framing.style();
+        frameSize = framing.size();
+        outsidePicture = framing.outside();
+        plaqueStyle = plaque.style();
+        descriptionDraft = plaque.description();
+        plaqueTextPosition = plaque.textPosition();
+        resize(width, height);
+    }
+
+    void resize(int width, int height) {
+        GuiEventListener focusedWidget = getFocused();
+        int focusIndex = focusedWidget == null ? 0 : Math.max(0, widgets.indexOf(focusedWidget));
+        setFocused(null);
+        setDragging(false);
+        panningPreview = false;
+
+        panelWidth = Math.max(1, Math.min(PANEL_WIDTH, width - 16));
+        panelHeight = Math.max(1, Math.min(PANEL_HEIGHT, height - 16));
+        x = (width - panelWidth) / 2;
+        y = (height - panelHeight) / 2;
+        int contentWidth = Math.max(1, panelWidth - 2 * PADDING);
+        int right = x + panelWidth - PADDING;
+        controlsWidth = Math.min(214, Math.max(contentWidth / 2, Math.min(148, contentWidth * 2 / 3)));
+        controlsX = right - controlsWidth;
+        previewX = x + PADDING;
+        previewY = y + 25;
+        previewWidth = controlsX - COLUMN_GAP - previewX;
+        int backY = y + panelHeight - PADDING - BUTTON_HEIGHT;
+        previewHeight = backY - 5 - previewY;
+
+        int frameY = previewY + 11;
+        framePrevious = arrow(-1, controlsX, frameY, frameText("previous"), this::turnFrame);
+        frameNext = arrow(1, right - BUTTON_HEIGHT, frameY, frameText("next"), this::turnFrame);
+        sizeSlider = new FrameSizeSlider(controlsX, frameY + BUTTON_HEIGHT + CONTROL_GAP, controlsWidth);
+        outsideCheckbox = new Checkbox(controlsX, sizeSlider.getY() + BUTTON_HEIGHT + CONTROL_GAP, controlsWidth,
+                BUTTON_HEIGHT, frameText("outside"), outsidePicture) {
+            @Override
+            public void onPress() {
+                super.onPress();
+                outsidePicture = selected();
+            }
+        };
+        outsideCheckbox.setTooltip(Tooltip.create(frameText("outside_hint")));
+
+        int plaqueY = outsideCheckbox.getY() + BUTTON_HEIGHT + 16;
+        plaquePrevious = arrow(-1, controlsX, plaqueY, plaqueText("previous_style"), this::turnPlaque);
+        plaqueNext = arrow(1, right - BUTTON_HEIGHT, plaqueY, plaqueText("next_style"), this::turnPlaque);
+        List<AbstractWidget> controls = new ArrayList<>(List.of(framePrevious, frameNext, sizeSlider, outsideCheckbox,
+                plaquePrevious, plaqueNext));
+        boolean split = panels.count() > 1;
+        int plaqueOptionsY = plaqueY + BUTTON_HEIGHT + CONTROL_GAP;
+        int textPositionWidth = split ? (controlsWidth - CONTROL_GAP) / 2 : controlsWidth;
+        textPositionButton = Button.builder(textPositionLabel(), button -> turnTextPosition(1))
+                .bounds(controlsX, plaqueOptionsY, textPositionWidth, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(text("text_position_hint"))).build();
+        controls.add(textPositionButton);
+        if (split) {
+            int panelX = controlsX + textPositionWidth + CONTROL_GAP;
+            panelButton = Button.builder(panelLabel(), button -> {
+                panelIndex = (panelIndex + 1) % panels.count();
+                button.setMessage(panelLabel());
+            }).bounds(panelX, plaqueOptionsY, right - panelX, BUTTON_HEIGHT)
+                    .tooltip(Tooltip.create(text("panel_hint"))).build();
+            controls.add(panelButton);
+        }
+        int descriptionY = plaqueOptionsY + BUTTON_HEIGHT + 13;
+        // MultiLineEditBox draws its character counter four pixels below the box.
+        int descriptionHeight = Math.max(14, y + panelHeight - 22 - descriptionY);
+        description = new MultiLineEditBox(font, controlsX, descriptionY, controlsWidth, descriptionHeight,
+                plaqueText("description_hint"), plaqueText("description"));
+        description.setCharacterLimit(PaintingPlaque.MAX_DESCRIPTION_LENGTH);
+        description.setValue(descriptionDraft);
+        description.setValueListener(value -> descriptionDraft = value);
+        controls.add(description);
+
+        back = Button.builder(text("back"), button -> onClose())
+                .bounds(previewX, backY, 66, BUTTON_HEIGHT).build();
+        controls.add(back);
+        widgets = List.copyOf(controls);
+        updateFrameControls();
+        updatePlaqueControls();
+        AbstractWidget focused = widgets.get(focusIndex);
+        setFocused(focused.visible && focused.active ? focused : framePrevious);
+    }
+
+    private Button arrow(int change, int x, int y, Component label, IntConsumer turn) {
+        return Button.builder(Component.literal(change < 0 ? "‹" : "›"), button -> turn.accept(change))
+                .tooltip(Tooltip.create(label)).createNarration(unused -> label.copy())
+                .bounds(x, y, BUTTON_HEIGHT, BUTTON_HEIGHT).build();
+    }
+
+    private void turnFrame(int change) {
+        frameStyle = FRAMES[Math.floorMod(frameStyle.ordinal() + change, FRAMES.length)];
+        updateFrameControls();
+    }
+
+    private void updateFrameControls() {
+        boolean enabled = frameStyle != PaintingFrame.NONE;
+        sizeSlider.active = enabled;
+        sizeSlider.setAlpha(enabled ? 1 : 0.5F);
+        outsideCheckbox.active = enabled;
+        outsideCheckbox.setAlpha(enabled ? 1 : 0.5F);
+        if (!enabled && (getFocused() == sizeSlider || getFocused() == outsideCheckbox)) {
+            setFocused(null);
+        }
+    }
+
+    private void turnPlaque(int change) {
+        plaqueStyle = Math.floorMod(plaqueStyle + change, PaintingPlaque.MAX_STYLE + 1);
+        updatePlaqueControls();
+    }
+
+    private void updatePlaqueControls() {
+        boolean enabled = plaqueStyle > 0;
+        textPositionButton.active = enabled;
+        textPositionButton.visible = enabled;
+        description.active = enabled;
+        description.visible = enabled;
+        if (panelButton != null) {
+            panelButton.active = enabled;
+            panelButton.visible = enabled;
+        }
+        if (!enabled && (getFocused() == textPositionButton || getFocused() == description
+                || (panelButton != null && getFocused() == panelButton))) {
+            setFocused(null);
+        }
+    }
+
+    private void turnTextPosition(int change) {
+        plaqueTextPosition = TEXT_POSITIONS[Math.floorMod(plaqueTextPosition.ordinal() + change, TEXT_POSITIONS.length)];
+        textPositionButton.setMessage(textPositionLabel());
+    }
+
+    private Component textPositionLabel() {
+        return text("text_position", text("text_position." + plaqueTextPosition.key()));
+    }
+
+    private Component panelLabel() {
+        return text("panel", panelIndex + 1);
+    }
+
+    private PaintingFraming framing() {
+        return new PaintingFraming(frameStyle, outsidePicture, frameSize);
+    }
+
+    private PaintingPlaque plaque() {
+        return plaqueStyle == 0 ? PaintingPlaque.NONE : new PaintingPlaque(plaqueStyle, descriptionDraft, plaqueTextPosition);
+    }
+
+    void onClose() {
+        saveDraft.accept(new Draft(framing(), plaque(), panelIndex));
+        close.run();
+    }
+
+    void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fill(x, y, x + panelWidth, y + panelHeight, 0xff20232a);
+        graphics.renderOutline(x, y, panelWidth, panelHeight, 0xff6a707d);
+        graphics.drawCenteredString(font, text("title"), x + panelWidth / 2, y + 9, TEXT_COLOR);
+        renderPreview(graphics);
+
+        graphics.drawString(font, text("frame"), controlsX, framePrevious.getY() - 11, TEXT_COLOR);
+        renderStyleName(graphics, framePrevious.getY(), frameText(frameStyle.key()));
+        graphics.drawString(font, text("plaque"), controlsX, plaquePrevious.getY() - 11, TEXT_COLOR);
+        Component plaqueName = plaqueStyle == 0 ? text("no_plaque")
+                : frameText(PaintingFrame.byNetworkId(plaqueStyle).key());
+        renderStyleName(graphics, plaquePrevious.getY(), plaqueName);
+        if (plaqueStyle > 0) {
+            graphics.drawString(font, plaqueText("description"), controlsX, description.getY() - 11, TEXT_COLOR);
+        }
+        for (AbstractWidget widget : widgets) {
+            widget.render(graphics, mouseX, mouseY, partialTick);
+        }
+    }
+
+    private void renderPreview(GuiGraphics graphics) {
+        graphics.fill(previewX, previewY, previewX + previewWidth, previewY + previewHeight, 0xff15171c);
+        graphics.renderOutline(previewX, previewY, previewWidth, previewHeight, 0xff414753);
+        Viewport clip = previewClip();
+        if (clip.width() <= 0 || clip.height() <= 0) {
+            return;
+        }
+        var region = previewRegion();
+        PaintingFraming framing = framing();
+        PaintingPlaque plaque = plaque();
+        Viewport fitted = PaintingFrameRenderer.fittedPreview(clip, region.width(), region.height(), framing, plaque);
+        Viewport viewport = previewView.viewport(fitted, clip, guiScale());
+        graphics.enableScissor((int) clip.x(), (int) clip.y(), (int) (clip.x() + clip.width()), (int) (clip.y() + clip.height()));
+        try {
+            PaintingFrameRenderer.renderPreview(graphics, viewport, region.width(), region.height(),
+                    framing, plaque, texture.get(), region.u0(), region.v0(), region.u1(), region.v1());
+        } finally {
+            graphics.disableScissor();
+        }
+    }
+
+    private Viewport previewClip() {
+        return new Viewport(previewX + PREVIEW_INSET, previewY + PREVIEW_INSET,
+                previewWidth - 2 * PREVIEW_INSET, previewHeight - 2 * PREVIEW_INSET);
+    }
+
+    private PaintingPreviewRegion previewRegion() {
+        return PaintingPreviewRegion.forPanel(artworkWidth, artworkHeight, panels, panelIndex);
+    }
+
+    private Viewport fittedPreview(Viewport clip) {
+        var region = previewRegion();
+        return PaintingFrameRenderer.fittedPreview(clip, region.width(), region.height(), framing(), plaque());
+    }
+
+    private static double guiScale() {
+        return Minecraft.getInstance().getWindow().getGuiScale();
+    }
+
+    private void renderStyleName(GuiGraphics graphics, int rowY, Component style) {
+        int maxWidth = controlsWidth - 2 * BUTTON_HEIGHT - 8;
+        String label = style.getString();
+        int ellipsisWidth = font.width("…");
+        if (maxWidth < ellipsisWidth) {
+            return;
+        }
+        if (font.width(label) > maxWidth) {
+            label = font.plainSubstrByWidth(label, maxWidth - ellipsisWidth) + "…";
+        }
+        graphics.drawCenteredString(font, label, controlsX + controlsWidth / 2, rowY + 6, TEXT_COLOR);
+    }
+
+    @Override
+    public List<? extends GuiEventListener> children() {
+        return widgets;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (mouseX < x || mouseY < y || mouseX >= x + panelWidth || mouseY >= y + panelHeight) {
+            onClose();
+        } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && previewClip().contains(mouseX, mouseY)) {
+            panningPreview = true;
+        } else {
+            super.mouseClicked(mouseX, mouseY, button);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        if (panningPreview && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            Viewport clip = previewClip();
+            previewView.pan(dx, dy, fittedPreview(clip), clip, guiScale());
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (panningPreview && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            panningPreview = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double distance) {
+        Viewport clip = previewClip();
+        if (clip.contains(mouseX, mouseY)) {
+            double step = PaintClientSettings.zoomMultiplier();
+            previewView.zoom(distance, step, mouseX, mouseY, fittedPreview(clip), clip, guiScale());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, distance);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            onClose();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT) {
+            int change = keyCode == GLFW.GLFW_KEY_LEFT ? -1 : 1;
+            if (getFocused() == framePrevious || getFocused() == frameNext) {
+                turnFrame(change);
+                return true;
+            }
+            if (getFocused() == plaquePrevious || getFocused() == plaqueNext) {
+                turnPlaque(change);
+                return true;
+            }
+            if (getFocused() == textPositionButton && textPositionButton.active) {
+                turnTextPosition(change);
+                return true;
+            }
+        }
+        if (keyCode == GLFW.GLFW_KEY_TAB) {
+            FocusNavigationEvent.TabNavigation navigation = new FocusNavigationEvent.TabNavigation(!Screen.hasShiftDown());
+            ComponentPath candidate = nextFocusPath(navigation);
+            if (candidate == null) {
+                setFocused(null);
+                candidate = nextFocusPath(navigation);
+            }
+            if (candidate != null) {
+                candidate.applyFocus(true);
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("screen.pupsipaintings.decorations." + key, args);
+    }
+
+    private static Component frameText(String key) {
+        return Component.translatable("screen.pupsipaintings.frame." + key);
+    }
+
+    private static Component plaqueText(String key) {
+        return Component.translatable("screen.pupsipaintings.plaque." + key);
+    }
+
+    private final class FrameSizeSlider extends AbstractSliderButton {
+        FrameSizeSlider(int x, int y, int width) {
+            super(x, y, width, BUTTON_HEIGHT, Component.empty(), sliderPosition(frameSize.ordinal()));
+            setTooltip(Tooltip.create(frameText("size_hint")));
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            String label = switch (frameSize) {
+                case THIN -> "size_thin";
+                case STANDARD -> "size_standard";
+                case WIDE -> "size_wide";
+            };
+            setMessage(Component.translatable("screen.pupsipaintings.frame.size", frameText(label)));
+        }
+
+        @Override
+        protected void applyValue() {
+            chooseStep((int) Math.round(value * (FRAME_SIZES.length - 1)));
+        }
+
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT) {
+                chooseStep(frameSize.ordinal() + (keyCode == GLFW.GLFW_KEY_LEFT ? -1 : 1));
+                return true;
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        private void chooseStep(int requested) {
+            int step = Mth.clamp(requested, 0, FRAME_SIZES.length - 1);
+            frameSize = FRAME_SIZES[step];
+            value = sliderPosition(step);
+            updateMessage();
+        }
+    }
+
+    private static double sliderPosition(int step) {
+        return (double) step / (FRAME_SIZES.length - 1);
+    }
+
+    record Draft(PaintingFraming framing, PaintingPlaque plaque, int panelIndex) {
+    }
+}

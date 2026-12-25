@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/stepped",
+    "textures": {
+        "back": "minecraft:block/oak_planks",
+        "rim": "minecraft:block/stripped_oak_log",
+        "face": "minecraft:block/sandstone_top",
+        "ink": "minecraft:block/dark_oak_planks"
+    }
+}

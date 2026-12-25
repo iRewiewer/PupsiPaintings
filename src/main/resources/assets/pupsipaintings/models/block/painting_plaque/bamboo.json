@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/stepped",
+    "textures": {
+        "back": "minecraft:block/bamboo_mosaic",
+        "rim": "minecraft:block/stripped_bamboo_block",
+        "face": "minecraft:block/bamboo_planks",
+        "ink": "minecraft:block/brown_wool"
+    }
+}

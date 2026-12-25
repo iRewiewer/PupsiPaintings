@@ -1,0 +1,254 @@
+package dev.pupsilandia.paintings.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import dev.pupsilandia.paintings.PaintingFormat;
+import dev.pupsilandia.paintings.PaintingFraming;
+import dev.pupsilandia.paintings.PaintingLighting;
+import dev.pupsilandia.paintings.PaintingOffset;
+import dev.pupsilandia.paintings.PupsiPaintings;
+import dev.pupsilandia.paintings.entity.CustomPainting;
+import dev.pupsilandia.paintings.entity.ModEntities;
+import dev.pupsilandia.paintings.plaque.PlaqueReaderRenderer;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class CustomPaintingRenderer extends EntityRenderer<CustomPainting> {
+    private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final float HALF_THICKNESS = 1.0F / (2 * PaintingFormat.PIXELS_PER_BLOCK);
+    static final float CANVAS_FRONT_Z = -HALF_THICKNESS;
+
+    public CustomPaintingRenderer(EntityRendererProvider.Context context) {
+        super(context);
+    }
+
+    @SubscribeEvent
+    public static void registerRenderer(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntities.PAINTING.get(), CustomPaintingRenderer::new);
+    }
+
+    @Override
+    public Vec3 getRenderOffset(CustomPainting painting, float partialTick) {
+        if (Minecraft.getInstance().screen instanceof PaintingPositionScreen positionScreen) {
+            return previewTranslation(painting, positionScreen.previewOffset(painting));
+        }
+        if (Minecraft.getInstance().screen instanceof PlacedPaintingScreen placedScreen) {
+            PaintingOffset draft = placedScreen.previewOffset(painting);
+            if (draft != null) {
+                return previewTranslation(painting, draft);
+            }
+        }
+        return super.getRenderOffset(painting, partialTick);
+    }
+
+    static Vec3 previewTranslation(CustomPainting painting, PaintingOffset draft) {
+        PaintingOffset actual = painting.offset();
+        if (actual.equals(draft)) {
+            return Vec3.ZERO;
+        }
+        // Apply only the difference to the tracked position. The server entity and its hitbox stay put.
+        double across = (draft.horizontal() - actual.horizontal()) / (double) PaintingFormat.PIXELS_PER_BLOCK;
+        double up = (draft.vertical() - actual.vertical()) / (double) PaintingFormat.PIXELS_PER_BLOCK;
+        Direction right = painting.getDirection().getCounterClockWise();
+        return new Vec3(across * right.getStepX(), up, across * right.getStepZ());
+    }
+
+    @Override
+    public boolean shouldRender(CustomPainting painting, Frustum frustum, double cameraX, double cameraY, double cameraZ) {
+        // The card extends past the painting's bounds and can stay pinned beyond its usual render range.
+        if (AttachedPlaqueReading.isPinned(painting)
+                && PlaqueReaderRenderer.canRenderWithScreen(Minecraft.getInstance().screen)) {
+            return true;
+        }
+        if (super.shouldRender(painting, frustum, cameraX, cameraY, cameraZ)) {
+            return true;
+        }
+        Vec3 preview = getRenderOffset(painting, 0);
+        if (!painting.shouldRender(cameraX, cameraY, cameraZ)) {
+            return false;
+        }
+        AABB plaqueBounds = AttachedPlaqueRenderer.bounds(painting);
+        if (plaqueBounds != null && frustum.isVisible(plaqueBounds.move(preview))) {
+            return true;
+        }
+        return !Vec3.ZERO.equals(preview) && frustum.isVisible(painting.getBoundingBoxForCulling().move(preview).inflate(0.5D));
+    }
+
+    @Override
+    public void render(CustomPainting painting, float yaw, float partialTick, PoseStack poses,
+                       MultiBufferSource buffers, int packedLight) {
+        poses.pushPose();
+        poses.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+
+        renderCanvas(poses.last(), buffers, painting.getWidth(), painting.getHeight(), painting.columns(), painting.rows(),
+                sampleLight(painting, painting.columns(), painting.rows()), PaintingsTextures.get(painting),
+                painting.lighting(), painting.framing());
+        AttachedPlaqueRenderer.render(painting, poses, buffers, packedLight);
+
+        poses.popPose();
+        super.render(painting, yaw, partialTick, poses, buffers, packedLight);
+    }
+
+    static void renderCanvas(PoseStack.Pose pose, MultiBufferSource buffers, int width, int height, int columns, int rows,
+                             int[] light, @Nullable ResourceLocation artwork, PaintingLighting lighting, PaintingFraming framing) {
+        float halfWidth = width / (2.0F * PaintingFormat.PIXELS_PER_BLOCK);
+        float halfHeight = height / (2.0F * PaintingFormat.PIXELS_PER_BLOCK);
+
+        TextureAtlasSprite back = Minecraft.getInstance().getPaintingTextures().getBackSprite();
+        VertexConsumer wood = buffers.getBuffer(RenderType.entitySolid(back.atlasLocation()));
+        forEachTile(columns, rows, halfWidth, halfHeight, light,
+                (left, right, bottom, top, column, row, tileLight) ->
+                        drawWood(pose, wood, back, left, right, bottom, top,
+                                column, row, columns, rows, tileLight));
+
+        ResourceLocation frontTexture = artwork == null ? WHITE : artwork;
+        boolean glow = lighting.glow();
+        // The opaque beam shader reads texture and vertex color without sampling the world lightmap.
+        VertexConsumer canvas = buffers.getBuffer(glow
+                ? RenderType.beaconBeam(frontTexture, false) : RenderType.entitySolid(frontTexture));
+        int canvasColor = artwork == null ? PaintingsTextures.CANVAS_COLOR_RGB : 0xFFFFFF;
+        int frontColor = glow ? fixedLightColor(canvasColor, lighting.level()) : canvasColor;
+        forEachTile(columns, rows, halfWidth, halfHeight, light,
+                (left, right, bottom, top, column, row, tileLight) ->
+                        drawFront(pose, canvas, left, right, bottom, top,
+                                (halfWidth - left) / (2 * halfWidth), (halfWidth - right) / (2 * halfWidth),
+                                (halfHeight - top) / (2 * halfHeight), (halfHeight - bottom) / (2 * halfHeight),
+                                frontColor, glow ? LightTexture.FULL_BRIGHT : tileLight, !glow));
+
+        PaintingFrameRenderer.renderWorld(framing, width, height, pose, buffers, columns, rows, light);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(CustomPainting painting) {
+        return Minecraft.getInstance().getPaintingTextures().getBackSprite().atlasLocation();
+    }
+
+    private static int[] sampleLight(CustomPainting painting, int columns, int rows) {
+        int[] light = new int[columns * rows];
+        for (int column = 0; column < columns; column++) {
+            for (int row = 0; row < rows; row++) {
+                light[column * rows + row] = LevelRenderer.getLightColor(painting.level(), painting.lightSampleTile(column, row));
+            }
+        }
+        return light;
+    }
+
+    private static void forEachTile(int columns, int rows, float halfWidth, float halfHeight,
+                                    int[] light, TileRenderer renderer) {
+        // Local +X is the left edge from the viewer's side, matching vanilla's painting transform.
+        for (int column = 0; column < columns; column++) {
+            float left = Math.min(halfWidth, columns / 2.0F - column);
+            float right = Math.max(-halfWidth, columns / 2.0F - column - 1);
+            for (int row = 0; row < rows; row++) {
+                float bottom = Math.max(-halfHeight, row - rows / 2.0F);
+                float top = Math.min(halfHeight, row + 1 - rows / 2.0F);
+                renderer.draw(left, right, bottom, top, column, row, light[column * rows + row]);
+            }
+        }
+    }
+
+    private static void drawFront(PoseStack.Pose pose, VertexConsumer target, float left, float right,
+                                  float bottom, float top, float uLeft, float uRight,
+                                  float vTop, float vBottom, int color, int light, boolean overlay) {
+        vertex(pose, target, left, bottom, CANVAS_FRONT_Z, uLeft, vBottom, Direction.NORTH, color, light, overlay);
+        vertex(pose, target, right, bottom, CANVAS_FRONT_Z, uRight, vBottom, Direction.NORTH, color, light, overlay);
+        vertex(pose, target, right, top, CANVAS_FRONT_Z, uRight, vTop, Direction.NORTH, color, light, overlay);
+        vertex(pose, target, left, top, CANVAS_FRONT_Z, uLeft, vTop, Direction.NORTH, color, light, overlay);
+    }
+
+    private static int fixedLightColor(int color, int level) {
+        // Minecraft's light-level curve with zero ambient light gives a stable value of 0 through 1.
+        float fraction = (float) level / PaintingLighting.MAX_LEVEL;
+        float brightness = fraction / (4.0F - 3.0F * fraction);
+        int red = Math.round((color >> 16 & 255) * brightness);
+        int green = Math.round((color >> 8 & 255) * brightness);
+        int blue = Math.round((color & 255) * brightness);
+        return red << 16 | green << 8 | blue;
+    }
+
+    private static void drawWood(PoseStack.Pose pose, VertexConsumer target, TextureAtlasSprite sprite,
+                                 float left, float right, float bottom, float top,
+                                 int column, int row, int columns, int rows, int light) {
+        int white = 0xFFFFFF;
+        float front = CANVAS_FRONT_Z;
+        float back = HALF_THICKNESS;
+        float u0 = sprite.getU0();
+        float u1 = sprite.getU1();
+        float v0 = sprite.getV0();
+        float v1 = sprite.getV1();
+        float edgeU = sprite.getU(1);
+        float edgeV = sprite.getV(1);
+
+        vertex(pose, target, right, bottom, back, u0, v1, Direction.SOUTH, white, light);
+        vertex(pose, target, left, bottom, back, u1, v1, Direction.SOUTH, white, light);
+        vertex(pose, target, left, top, back, u1, v0, Direction.SOUTH, white, light);
+        vertex(pose, target, right, top, back, u0, v0, Direction.SOUTH, white, light);
+
+        if (row == rows - 1) {
+            vertex(pose, target, left, top, front, u0, v0, Direction.UP, white, light);
+            vertex(pose, target, right, top, front, u1, v0, Direction.UP, white, light);
+            vertex(pose, target, right, top, back, u1, edgeV, Direction.UP, white, light);
+            vertex(pose, target, left, top, back, u0, edgeV, Direction.UP, white, light);
+        }
+        if (row == 0) {
+            vertex(pose, target, left, bottom, back, u0, v0, Direction.DOWN, white, light);
+            vertex(pose, target, right, bottom, back, u1, v0, Direction.DOWN, white, light);
+            vertex(pose, target, right, bottom, front, u1, edgeV, Direction.DOWN, white, light);
+            vertex(pose, target, left, bottom, front, u0, edgeV, Direction.DOWN, white, light);
+        }
+        if (column == 0) {
+            vertex(pose, target, left, bottom, back, u0, v1, Direction.EAST, white, light);
+            vertex(pose, target, left, bottom, front, edgeU, v1, Direction.EAST, white, light);
+            vertex(pose, target, left, top, front, edgeU, v0, Direction.EAST, white, light);
+            vertex(pose, target, left, top, back, u0, v0, Direction.EAST, white, light);
+        }
+        if (column == columns - 1) {
+            vertex(pose, target, right, bottom, front, u0, v1, Direction.WEST, white, light);
+            vertex(pose, target, right, bottom, back, edgeU, v1, Direction.WEST, white, light);
+            vertex(pose, target, right, top, back, edgeU, v0, Direction.WEST, white, light);
+            vertex(pose, target, right, top, front, u0, v0, Direction.WEST, white, light);
+        }
+    }
+
+    private static void vertex(PoseStack.Pose pose, VertexConsumer target, float x, float y, float z,
+                               float u, float v, Direction normal, int color, int light) {
+        vertex(pose, target, x, y, z, u, v, normal, color, light, true);
+    }
+
+    private static void vertex(PoseStack.Pose pose, VertexConsumer target, float x, float y, float z,
+                               float u, float v, Direction normal, int color, int light, boolean overlay) {
+        target.vertex(pose.pose(), x, y, z)
+                .color(color >> 16 & 255, color >> 8 & 255, color & 255, 255)
+                .uv(u, v);
+        if (overlay) {
+            target.overlayCoords(OverlayTexture.NO_OVERLAY);
+        }
+        target.uv2(light)
+                .normal(pose.normal(), normal.getStepX(), normal.getStepY(), normal.getStepZ())
+                .endVertex();
+    }
+
+    @FunctionalInterface
+    private interface TileRenderer {
+        void draw(float left, float right, float bottom, float top, int column, int row, int light);
+    }
+}

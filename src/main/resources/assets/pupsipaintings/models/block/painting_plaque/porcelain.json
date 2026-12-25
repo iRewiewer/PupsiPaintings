@@ -1,0 +1,9 @@
+{
+    "parent": "pupsipaintings:block/painting_plaque/stepped",
+    "textures": {
+        "back": "minecraft:block/quartz_block_bottom",
+        "rim": "minecraft:block/blue_terracotta",
+        "face": "minecraft:block/white_terracotta",
+        "ink": "minecraft:block/blue_terracotta"
+    }
+}
