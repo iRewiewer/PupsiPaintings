@@ -69,7 +69,7 @@ public final class PlaqueReaderRenderer implements BlockEntityRenderer<MuseumPla
                 painting == null ? "" : painting.author());
         var headingLines = font.split(heading, CONTENT_WIDTH);
         var descriptionLines = description.isBlank() ? List.<FormattedCharSequence>of()
-                : font.split(Component.literal(description), CONTENT_WIDTH);
+                : font.split(PlaqueText.description(description), CONTENT_WIDTH);
         int bodyGap = descriptionLines.isEmpty() ? 0 : 3;
         int height = 2 * PADDING + (headingLines.size() + descriptionLines.size()) * font.lineHeight + bodyGap;
         return new CardLayout(headingLines, descriptionLines, bodyGap, height);

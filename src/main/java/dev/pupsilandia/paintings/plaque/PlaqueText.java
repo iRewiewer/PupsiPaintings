@@ -15,8 +15,12 @@ final class PlaqueText {
             return text("no_artwork");
         }
         Component titleText = (title.isBlank() ? Component.translatable("item.pupsipaintings.custom_painting")
-                : Component.literal(title)).withStyle(ChatFormatting.YELLOW, ChatFormatting.ITALIC);
+                : Component.literal(title)).withStyle(ChatFormatting.YELLOW);
         return author.isBlank() ? titleText : text("heading", titleText, Component.literal(author));
+    }
+
+    static Component description(String description) {
+        return Component.literal(description).withStyle(ChatFormatting.ITALIC);
     }
 
     static Component text(String key, Object... args) {

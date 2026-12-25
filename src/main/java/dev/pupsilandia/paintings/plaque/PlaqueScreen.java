@@ -219,7 +219,7 @@ final class PlaqueScreen extends PaintingMenuScreen {
             }
             if (!plaque.description().isBlank()) {
                 y += GAP;
-                for (FormattedCharSequence line : font.split(Component.literal(plaque.description()), contentWidth)) {
+                for (FormattedCharSequence line : font.split(PlaqueText.description(plaque.description()), contentWidth)) {
                     graphics.drawString(font, line, left, y, PlaqueText.DESCRIPTION_COLOR);
                     y += font.lineHeight;
                 }
