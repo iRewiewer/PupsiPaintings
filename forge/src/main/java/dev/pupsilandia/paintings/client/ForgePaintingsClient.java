@@ -1,0 +1,93 @@
+package dev.pupsilandia.paintings.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.datafixers.util.Either;
+import dev.pupsilandia.paintings.PupsiPaintings;
+import dev.pupsilandia.paintings.easel.Easels;
+import dev.pupsilandia.paintings.entity.ModEntities;
+import dev.pupsilandia.paintings.plaque.PlaqueReaderRenderer;
+import dev.pupsilandia.paintings.plaque.Plaques;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderTooltipEvent;
+import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, value = Dist.CLIENT)
+public final class ForgePaintingsClient {
+    private ForgePaintingsClient() {
+    }
+
+    @SubscribeEvent
+    public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
+        if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND
+                && AttachedPlaqueReading.consumeUse(Minecraft.getInstance())) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            Minecraft client = Minecraft.getInstance();
+            AttachedPlaqueReading.tick(client);
+            PaintKey.tick(client, Registration.OPEN);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        PaintingsTextures.clearClientCache();
+    }
+
+    @SubscribeEvent
+    public static void addPaintingDetails(ItemTooltipEvent event) {
+        PaintingTooltips.addPaintingDetails(event.getItemStack(), event.getToolTip());
+    }
+
+    @SubscribeEvent
+    public static void addPaintingPreview(RenderTooltipEvent.GatherComponents event) {
+        var preview = PaintingTooltips.createPreview(event.getItemStack(), event.getScreenWidth(), event.getScreenHeight());
+        if (preview != null) {
+            var elements = event.getTooltipElements();
+            elements.add(Math.min(1, elements.size()), Either.right(preview));
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid = PupsiPaintings.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static final class Registration {
+        private static final KeyMapping OPEN = new KeyMapping(PaintKey.NAME, KeyConflictContext.IN_GAME,
+                InputConstants.Type.KEYSYM, PaintKey.DEFAULT_KEY, PaintKey.CATEGORY);
+
+        private Registration() {
+        }
+
+        @SubscribeEvent
+        public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
+            event.register(OPEN);
+        }
+
+        @SubscribeEvent
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(ModEntities.PAINTING.get(), CustomPaintingRenderer::new);
+            event.registerEntityRenderer(Easels.EASEL_ENTITY.get(), EaselRenderer::new);
+            event.registerBlockEntityRenderer(Plaques.BLOCK_ENTITY.get(), PlaqueReaderRenderer::new);
+        }
+
+        @SubscribeEvent
+        public static void registerTooltipFactory(RegisterClientTooltipComponentFactoriesEvent event) {
+            event.register(PaintingTooltips.Preview.class, PaintingTooltips.ClientPreview::new);
+        }
+    }
+}

@@ -1,0 +1,83 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.3'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.21.3'
+def forgeVersion = '53.1.16'
+def gameLabel = '1.21.3-1.21.4'
+def minecraftRange = '[1.21.3],[1.21.4]'
+def forgeRange = '[53.1.16],[54.1.22]'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-forge-${gameLabel}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [file('src/main/java'),
+        new File(common, 'ports/1.21.2/src/main/java'), new File(common, 'ports/1.21/src/main/java'),
+        new File(common, 'ports/1.20.5/src/main/java'),
+        new File(common, 'ports/1.20.3/src/main/java'), new File(common, 'ports/1.20.2/src/main/java'),
+        new File(common, 'forge/src/main/java'), new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('src/main/resources'),
+        new File(common, 'ports/1.21.2/src/main/resources'), new File(common, 'ports/1.21/src/main/resources'),
+        new File(common, 'ports/1.20.5/src/main/resources'), new File(common, 'ports/1.20.3/src/main/resources'),
+        new File(common, 'ports/1.20.2/src/main/resources'), new File(common, 'src/main/resources')])
+
+sourceSets.main.resources.exclude('data/*/recipes/**', 'data/*/advancements/**')
+
+minecraft {
+    mappings channel: 'official', version: minecraftVersion
+
+    runs {
+        configureEach {
+            systemProperty 'forge.enabledGameTestNamespaces', 'pupsipaintings'
+        }
+        register('client') {
+            workingDir = layout.projectDirectory.dir('run/client')
+        }
+        register('server') {
+            workingDir = layout.projectDirectory.dir('run/server')
+            args '--nogui'
+        }
+        register('gameTestServer') {
+            workingDir = layout.projectDirectory.dir('run/gametest')
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}")
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftRange: minecraftRange, forgeRange: forgeRange]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

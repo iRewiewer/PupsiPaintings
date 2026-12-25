@@ -67,7 +67,7 @@ final class PaintRotationPanel extends PaintEditorPanel {
     }
 
     void tick() {
-        angleField.tick();
+        PaintingWidgetInput.tickCaret(angleField);
     }
 
     @Override

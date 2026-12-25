@@ -22,13 +22,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor.ABGR32;
 import net.minecraft.util.FastColor.ARGB32;
 import net.minecraft.world.entity.Entity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, value = Dist.CLIENT)
 public final class PaintingsTextures {
     public static final int CANVAS_COLOR_RGB = 0xF0EBE3;
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -144,8 +139,7 @@ public final class PaintingsTextures {
         }
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    static void clearClientCache() {
         for (ArtworkTexture texture : CACHE.values()) {
             release(texture);
         }
@@ -188,7 +182,7 @@ public final class PaintingsTextures {
         // RenderType also caches by resource location. Recycling slot paths bounds both caches.
         ResourceLocation[] paths = new ResourceLocation[CACHE_CAPACITY];
         for (int slot = 0; slot < paths.length; slot++) {
-            paths[slot] = ResourceLocation.fromNamespaceAndPath(PupsiPaintings.ID, "painting_cache/" + slot);
+            paths[slot] = new ResourceLocation(PupsiPaintings.ID, "painting_cache/" + slot);
         }
         return paths;
     }

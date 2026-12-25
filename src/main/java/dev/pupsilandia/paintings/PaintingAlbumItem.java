@@ -7,6 +7,7 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -19,13 +20,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
-public final class PaintingAlbumItem extends Item {
+public final class PaintingAlbumItem extends PaintingAlbumStackItem {
     private static final int CAPACITY = 32;
     private static final String DATA_TAG = "PupsiPaintingAlbum";
     private static final String ITEMS_TAG = "Items";
@@ -60,7 +59,7 @@ public final class PaintingAlbumItem extends Item {
         }
         ListTag items = storedItems(album);
         if (hasRoom(items, player)) {
-            store(album, items, source.split(1));
+            store(album, items, source.split(1), player.level().registryAccess());
             slot.setChanged();
         }
         return true;
@@ -75,15 +74,16 @@ public final class PaintingAlbumItem extends Item {
         if (hasRoom(items, player)) {
             ItemStack painting = slot.safeTake(1, 1, player);
             if (!painting.isEmpty()) {
-                store(album, items, painting);
+                store(album, items, painting, player.level().registryAccess());
             }
         }
         return true;
     }
 
     @Override
-    public void appendHoverText(ItemStack album, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.pupsipaintings.album_count", paintings(album).size(), CAPACITY)
+    protected void addAlbumTooltip(ItemStack album, @Nullable HolderLookup.Provider registries, List<Component> tooltip) {
+        int count = paintings(album, registries).size();
+        tooltip.add(Component.translatable("tooltip.pupsipaintings.album_count", count, CAPACITY)
                 .withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.pupsipaintings.album_add").withStyle(ChatFormatting.GRAY));
     }
@@ -94,11 +94,11 @@ public final class PaintingAlbumItem extends Item {
         return data != null && data.hasUUID(REVISION_TAG) ? data.getUUID(REVISION_TAG) : null;
     }
 
-    public static List<ItemStack> paintings(ItemStack album) {
+    public static List<ItemStack> paintings(ItemStack album, @Nullable HolderLookup.Provider registries) {
         ListTag items = storedItems(album);
         List<ItemStack> paintings = new ArrayList<>();
         for (int index = 0; index < Math.min(items.size(), CAPACITY); index++) {
-            ItemStack painting = readPainting(items, index);
+            ItemStack painting = readPainting(items, index, registries);
             if (!painting.isEmpty()) {
                 paintings.add(painting);
             }
@@ -106,32 +106,34 @@ public final class PaintingAlbumItem extends Item {
         return List.copyOf(paintings);
     }
 
-    static ItemStack painting(ItemStack album, int page) {
+    static ItemStack painting(ItemStack album, int page, HolderLookup.Provider registries) {
         ListTag items = storedItems(album);
-        int index = storedIndex(items, page);
-        return index < 0 ? ItemStack.EMPTY : readPainting(items, index);
+        int index = storedIndex(items, page, registries);
+        return index < 0 ? ItemStack.EMPTY : readPainting(items, index, registries);
     }
 
-    static void remove(ItemStack album, int page) {
+    static void remove(ItemStack album, int page, HolderLookup.Provider registries) {
         ListTag items = storedItems(album);
-        int index = storedIndex(items, page);
+        int index = storedIndex(items, page, registries);
         if (index >= 0) {
+            items = items.copy();
             items.remove(index);
             writeItems(album, items);
         }
     }
 
-    static boolean move(ItemStack album, int from, int to) {
+    static boolean move(ItemStack album, int from, int to, HolderLookup.Provider registries) {
         if (from == to) {
             return false;
         }
         ListTag items = storedItems(album);
-        int source = storedIndex(items, from);
-        int destination = storedIndex(items, to);
+        int source = storedIndex(items, from, registries);
+        int destination = storedIndex(items, to, registries);
         if (source < 0 || destination < 0) {
             return false;
         }
         // Move the original compound to the destination's ordinal, shifting the entries between them.
+        items = items.copy();
         Tag painting = items.remove(source);
         items.add(destination, painting);
         writeItems(album, items);
@@ -162,21 +164,21 @@ public final class PaintingAlbumItem extends Item {
     @Nullable
     private static CompoundTag albumData(ItemStack album) {
         return album.is(PupsiPaintings.PAINTING_ALBUM.get()) && album.getCount() == 1
-                ? album.getTagElement(DATA_TAG) : null;
+                ? PaintingStackData.read(album, DATA_TAG) : null;
     }
 
-    private static ItemStack readPainting(ListTag items, int index) {
-        ItemStack painting = ItemStack.of(items.getCompound(index));
+    private static ItemStack readPainting(ListTag items, int index, @Nullable HolderLookup.Provider registries) {
+        ItemStack painting = PaintingStackData.readStored(items.getCompound(index), registries);
         return painting.getCount() == 1 && PaintingItem.imageId(painting) != null ? painting : ItemStack.EMPTY;
     }
 
-    private static int storedIndex(ListTag items, int page) {
+    private static int storedIndex(ListTag items, int page, HolderLookup.Provider registries) {
         if (page < 0 || page >= Math.min(items.size(), CAPACITY)) {
             return -1;
         }
         // The screen skips damaged entries. Resolve its page numbers among the valid items.
         for (int index = 0; index < Math.min(items.size(), CAPACITY); index++) {
-            if (!readPainting(items, index).isEmpty()) {
+            if (!readPainting(items, index, registries).isEmpty()) {
                 if (page == 0) {
                     return index;
                 }
@@ -186,19 +188,21 @@ public final class PaintingAlbumItem extends Item {
         return -1;
     }
 
-    private static void store(ItemStack album, ListTag items, ItemStack painting) {
-        items.add(painting.save(new CompoundTag()));
+    private static void store(ItemStack album, ListTag items, ItemStack painting, HolderLookup.Provider registries) {
+        items = items.copy();
+        items.add(PaintingStackData.writeStored(painting, registries));
         writeItems(album, items);
     }
 
     private static void writeItems(ItemStack album, ListTag items) {
-        CompoundTag data = album.getOrCreateTagElement(DATA_TAG);
-        if (items.isEmpty()) {
-            data.remove(ITEMS_TAG);
-        } else {
-            data.put(ITEMS_TAG, items);
-        }
-        data.putUUID(REVISION_TAG, UUID.randomUUID());
+        PaintingStackData.edit(album, DATA_TAG, data -> {
+            if (items.isEmpty()) {
+                data.remove(ITEMS_TAG);
+            } else {
+                data.put(ITEMS_TAG, items);
+            }
+            data.putUUID(REVISION_TAG, UUID.randomUUID());
+        });
     }
 
     private static final class Client {

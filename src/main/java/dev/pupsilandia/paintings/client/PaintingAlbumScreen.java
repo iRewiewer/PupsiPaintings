@@ -15,7 +15,6 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
@@ -24,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
-public final class PaintingAlbumScreen extends Screen {
+public final class PaintingAlbumScreen extends PaintingMenuScreen {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int PANEL_WIDTH = 300;
     private static final int PANEL_HEIGHT = 234;
@@ -144,7 +143,7 @@ public final class PaintingAlbumScreen extends Screen {
         UUID currentRevision = PaintingAlbumItem.revision(album);
         if (!Objects.equals(revision, currentRevision)) {
             revision = currentRevision;
-            paintings = PaintingAlbumItem.paintings(album);
+            paintings = PaintingAlbumItem.paintings(album, minecraft.player.level().registryAccess());
             page = Math.min(page, Math.max(0, paintings.size() - 1));
             inventoryFull = false;
             drag = null;
@@ -324,7 +323,7 @@ public final class PaintingAlbumScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+        drawMenuBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xff20232a);
         graphics.renderOutline(panelX, panelY, panelWidth, panelHeight, 0xff6a707d);
         graphics.drawCenteredString(font, title, width / 2, panelY + PADDING, TEXT_COLOR);

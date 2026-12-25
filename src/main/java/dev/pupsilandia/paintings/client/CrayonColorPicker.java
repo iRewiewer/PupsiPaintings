@@ -87,7 +87,7 @@ final class CrayonColorPicker extends AbstractContainerEventHandler {
         hexField.setMaxLength(9);
         hexField.setFilter(value -> HEX_INPUT.matcher(value).matches());
         hexField.setValue(hexDraft);
-        hexField.moveCursorTo(cursor);
+        PaintingWidgetInput.restoreCaret(hexField, cursor);
         hexField.setResponder(this::hexEdited);
         hexField.setTooltip(Tooltip.create(text("hex_formats")));
         updateHexStyle();
@@ -101,7 +101,7 @@ final class CrayonColorPicker extends AbstractContainerEventHandler {
     }
 
     void tick() {
-        hexField.tick();
+        PaintingWidgetInput.tickCaret(hexField);
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -289,7 +289,7 @@ final class CrayonColorPicker extends AbstractContainerEventHandler {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             switch (control) {
                 case SPECTRUM -> renderSpectrum(graphics);
                 case HUE -> renderHue(graphics);

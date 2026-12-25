@@ -13,6 +13,7 @@
     "key.pupsipaintings.open": "Open PupsiPaintings",
     "key.categories.pupsipaintings": "PupsiPaintings",
     "message.pupsipaintings.missing_image": "This painting's image is missing from this world.",
+    "message.pupsipaintings.incompatible_network": "This server requires a compatible PupsiPaintings installation.",
     "message.pupsipaintings.needs_wall": "The painting needs open space and a solid wall.",
     "message.pupsipaintings.offset_blocked": "The painting needs open space and wall support at that position.",
     "message.pupsipaintings.panels_created": "Painting panels created.",

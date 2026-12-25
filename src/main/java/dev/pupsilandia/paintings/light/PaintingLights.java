@@ -4,6 +4,8 @@ import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingLighting;
 import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.entity.CustomPainting;
+import dev.pupsilandia.paintings.platform.PaintingDataFactory;
+import dev.pupsilandia.paintings.platform.PaintingSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -11,19 +13,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.ChunkEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,10 +28,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongConsumer;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID)
 public final class PaintingLights {
-    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, PupsiPaintings.ID);
-    private static final RegistryObject<PaintingLightBlock> FRAME_LIGHT = BLOCKS.register("painting_light", PaintingLightBlock::new);
+    private static final PaintingDataFactory<LightSources> FACTORY =
+            new PaintingDataFactory<>(LightSources::new, LightSources::load);
     private static final String DATA_NAME = PupsiPaintings.ID + "_light_sources";
     private static final int CHUNKS_PER_TICK = 48;
     private static final int CHUNK_READY_RETRIES = 20;
@@ -49,10 +41,6 @@ public final class PaintingLights {
     private static final Map<ServerLevel, LinkedHashMap<Long, Integer>> PENDING_CHUNKS = new HashMap<>();
 
     private PaintingLights() {
-    }
-
-    public static void register(IEventBus modBus) {
-        BLOCKS.register(modBus);
     }
 
     public static void refresh(CustomPainting painting) {
@@ -91,28 +79,27 @@ public final class PaintingLights {
         }
     }
 
-    @SubscribeEvent
-    public static void onChunkLoad(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
-            // Forge can fire before the chunk is FULL. Touch blocks only after getChunkNow can return it.
-            enqueue(level, chunk.getPos().toLong(), 0);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) {
-            synchronized (PENDING_CHUNKS) {
-                PENDING_CHUNKS.remove(level);
+    static void onEntityUnload(Entity entity) {
+        if (entity instanceof CustomPainting painting && painting.level() instanceof ServerLevel) {
+            var reason = painting.getRemovalReason();
+            if (reason != null && (reason.shouldDestroy() || reason == Entity.RemovalReason.CHANGED_DIMENSION)) {
+                untrack(painting);
             }
         }
     }
 
-    @SubscribeEvent
-    public static void onLevelTick(TickEvent.LevelTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) {
-            return;
+    static void onChunkLoad(ServerLevel level, LevelChunk chunk) {
+        // Wait until getChunkNow can return the chunk before touching any block states.
+        enqueue(level, chunk.getPos().toLong(), 0);
+    }
+
+    static void onLevelUnload(ServerLevel level) {
+        synchronized (PENDING_CHUNKS) {
+            PENDING_CHUNKS.remove(level);
         }
+    }
+
+    static void onLevelTick(ServerLevel level) {
         for (var pending : takeBatch(level)) {
             var pos = new ChunkPos(pending.getKey());
             LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
@@ -150,11 +137,11 @@ public final class PaintingLights {
     }
 
     private static LightSources sources(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(LightSources::load, LightSources::new, DATA_NAME);
+        return FACTORY.findOrCreate(level.getDataStorage(), DATA_NAME);
     }
 
     private static void reconcileChunk(ServerLevel level, LevelChunk chunk, Map<BlockPos, Integer> wanted) {
-        PaintingLightBlock light = FRAME_LIGHT.get();
+        PaintingLightBlock light = PaintingLightHooks.block();
         var sections = chunk.getSections();
         var cursor = new BlockPos.MutableBlockPos();
         // The block state retains the original air variant even when an owner is removed across an unloaded chunk.
@@ -189,7 +176,7 @@ public final class PaintingLights {
         }
     }
 
-    private static final class LightSources extends SavedData {
+    private static final class LightSources extends PaintingSavedData {
         private final Map<UUID, Footprint> placements = new HashMap<>();
         private final Map<Long, Set<UUID>> byChunk = new HashMap<>();
 
@@ -251,7 +238,7 @@ public final class PaintingLights {
         }
 
         @Override
-        public CompoundTag save(CompoundTag data) {
+        protected CompoundTag writePaintingData(CompoundTag data) {
             var stored = new ListTag();
             placements.forEach((owner, footprint) -> {
                 var tag = new CompoundTag();
@@ -291,7 +278,7 @@ public final class PaintingLights {
         }
 
         private boolean hasUnlitAir(ServerLevel level, LevelChunk chunk) {
-            PaintingLightBlock light = FRAME_LIGHT.get();
+            PaintingLightBlock light = PaintingLightHooks.block();
             var cursor = new BlockPos.MutableBlockPos();
             for (int column = 0; column < columns; column++) {
                 BlockPos bottom = first.relative(across, column);

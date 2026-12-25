@@ -1,19 +1,11 @@
 package dev.pupsilandia.paintings.client;
 
-import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.entity.CustomPainting;
 import dev.pupsilandia.paintings.plaque.PlaqueReaderRenderer;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.InteractionHand;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class AttachedPlaqueReading {
     private static final double MAX_PIN_DISTANCE_SQUARED = 50 * 50;
     @Nullable
@@ -25,14 +17,9 @@ public final class AttachedPlaqueReading {
     private AttachedPlaqueReading() {
     }
 
-    @SubscribeEvent
-    public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!event.isUseItem() || event.getHand() != InteractionHand.MAIN_HAND) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
+    public static boolean consumeUse(Minecraft client) {
         if (client.screen != null || client.level == null || client.player == null) {
-            return;
+            return false;
         }
 
         // Vanilla repeats Use while the key is held. Keep the first action for the whole press.
@@ -49,21 +36,14 @@ public final class AttachedPlaqueReading {
                 heldUse = HeldUse.CONSUMED;
             }
         }
-        if (heldUse == HeldUse.CONSUMED) {
-            event.setSwingHand(false);
-            event.setCanceled(true);
-        }
+        boolean consumed = heldUse == HeldUse.CONSUMED;
         if (!held) {
             heldUse = HeldUse.READY;
         }
+        return consumed;
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
+    static void tick(Minecraft client) {
         if (!client.options.keyUse.isDown()) {
             heldUse = HeldUse.READY;
         }

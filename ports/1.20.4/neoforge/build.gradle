@@ -1,0 +1,76 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+def common = file('../../..')
+def previousPort = file('../../1.20.3')
+def neoForgeBase = file('../../1.20.2')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.20.4'
+def neoForgeVersion = '20.4.253'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-neoforge-${minecraftVersion}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [file('src/main/java'), file('../src/main/java'),
+        new File(previousPort, 'neoforge/src/main/java'), new File(previousPort, 'src/main/java'),
+        new File(neoForgeBase, 'neoforge/src/main/java'), new File(neoForgeBase, 'src/main/java'),
+        new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('src/main/resources'), file('../src/main/resources'),
+        new File(previousPort, 'neoforge/src/main/resources'), new File(previousPort, 'src/main/resources'),
+        new File(neoForgeBase, 'neoforge/src/main/resources'), new File(neoForgeBase, 'src/main/resources'),
+        new File(common, 'src/main/resources')])
+
+neoForge {
+    enable {
+        it.version = neoForgeVersion
+        it.disableRecompilation = true
+    }
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = project.file('run/server')
+            programArguments.add('--nogui')
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run/gametest')
+        }
+    }
+
+    mods {
+        pupsipaintings {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftVersion: minecraftVersion, neoForgeVersion: neoForgeVersion]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

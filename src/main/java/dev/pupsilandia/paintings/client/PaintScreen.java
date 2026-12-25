@@ -22,7 +22,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -45,7 +44,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-public final class PaintScreen extends Screen {
+public final class PaintScreen extends PaintingMenuScreen {
     private static final int MENU_MAX_WIDTH = 280;
     private static final int EDITOR_MIN_WIDTH = 310;
     private static final int PANEL_MAX_WIDTH = 660;
@@ -81,11 +80,11 @@ public final class PaintScreen extends Screen {
     private static final long PAINT_TIMEOUT_MILLIS = 30_000;
     private static final String[] FILE_EXTENSIONS = {"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif"};
     private static final AtomicBoolean FILE_PICKER_OPEN = new AtomicBoolean();
-    private static final ResourceLocation PALETTE_ICON = ResourceLocation.fromNamespaceAndPath(
+    private static final ResourceLocation PALETTE_ICON = new ResourceLocation(
             PupsiPaintings.ID, "textures/gui/palette.png");
-    private static final ResourceLocation EYEDROPPER_ICON = ResourceLocation.fromNamespaceAndPath(
+    private static final ResourceLocation EYEDROPPER_ICON = new ResourceLocation(
             PupsiPaintings.ID, "textures/gui/eyedropper.png");
-    private static final ResourceLocation SETTINGS_ICON = ResourceLocation.fromNamespaceAndPath(
+    private static final ResourceLocation SETTINGS_ICON = new ResourceLocation(
             PupsiPaintings.ID, "textures/gui/settings.png");
     private static final List<Integer> RECENT_COLORS = new ArrayList<>(PaintClientSettings.savedRecentColors());
 
@@ -1127,9 +1126,9 @@ public final class PaintScreen extends Screen {
     @Override
     public void tick() {
         if (widthBox != null) {
-            widthBox.tick();
-            heightBox.tick();
-            titleBox.tick();
+            PaintingWidgetInput.tickCaret(widthBox);
+            PaintingWidgetInput.tickCaret(heightBox);
+            PaintingWidgetInput.tickCaret(titleBox);
         }
         if (colorPickerOpen) {
             colorPicker.tick();
@@ -1146,7 +1145,7 @@ public final class PaintScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+        drawMenuBackground(graphics, mouseX, mouseY, partialTick);
         if (projectPanel != null) {
             projectPanel.render(graphics, mouseX, mouseY, partialTick);
             return;
@@ -1591,31 +1590,31 @@ public final class PaintScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    protected boolean onMenuScroll(double mouseX, double mouseY, double horizontalDelta, double verticalDelta) {
         var overlay = activeOverlay();
         if (overlay != null) {
-            overlay.mouseScrolled(mouseX, mouseY, delta);
+            PaintingWidgetInput.scroll(overlay, mouseX, mouseY, horizontalDelta, verticalDelta);
             return true;
         }
         if (canvasGestureActive()) {
             return true;
         }
-        if (discardAction == null && !isBusy()) {
+        if ((horizontalDelta == 0 || verticalDelta != 0) && discardAction == null && !isBusy()) {
             double x = canvasMouseX(mouseX);
             double y = canvasMouseY(mouseY);
             if (paintingClip != null && paintingClip.contains(x, y)) {
-                zoomPaintingView(delta, x, y);
+                zoomPaintingView(verticalDelta, x, y);
                 return true;
             }
             if (!drawMode && sourceViewport != null && sourceViewport.contains(x, y)) {
                 double sourceX = (x - sourceViewport.x()) * sourceWidth / sourceViewport.width();
                 double sourceY = (y - sourceViewport.y()) * sourceHeight / sourceViewport.height();
                 PaintArtwork.Crop current = currentCrop();
-                zoomCrop(delta, (sourceX - current.x()) / current.width(), (sourceY - current.y()) / current.height());
+                zoomCrop(verticalDelta, (sourceX - current.x()) / current.width(), (sourceY - current.y()) / current.height());
                 return true;
             }
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.onMenuScroll(mouseX, mouseY, horizontalDelta, verticalDelta);
     }
 
     private void zoomCrop(double delta, double anchorX, double anchorY) {
@@ -1941,8 +1940,8 @@ public final class PaintScreen extends Screen {
         private final ResourceLocation icon;
 
         private ToolIconButton(int x, int y, ResourceLocation icon, String label, Runnable action) {
-            super(Button.builder(text(label), button -> action.run())
-                    .bounds(x, y, BUTTON_HEIGHT, BUTTON_HEIGHT).tooltip(Tooltip.create(text(label))));
+            super(x, y, BUTTON_HEIGHT, BUTTON_HEIGHT, text(label), button -> action.run(), DEFAULT_NARRATION);
+            setTooltip(Tooltip.create(getMessage()));
             this.icon = icon;
             active = !isBusy();
         }
@@ -1986,7 +1985,7 @@ public final class PaintScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             int x = getX();
             int y = getY();
             int outline = crayonColor == argb || isHoveredOrFocused() ? 0xffffe39a : PANEL_BORDER;

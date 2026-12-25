@@ -17,12 +17,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.slf4j.Logger;
 
-public final class PlacedPaintingScreen extends Screen {
+public final class PlacedPaintingScreen extends PaintingMenuScreen {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int PANEL_WIDTH = 250;
     private static final int EDITOR_HEIGHT = 186;
@@ -265,8 +264,9 @@ public final class PlacedPaintingScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double distance) {
-        return decorations != null ? decorations.mouseScrolled(mouseX, mouseY, distance) : super.mouseScrolled(mouseX, mouseY, distance);
+    protected boolean onMenuScroll(double mouseX, double mouseY, double horizontalDelta, double verticalDelta) {
+        return decorations != null ? PaintingWidgetInput.scroll(decorations, mouseX, mouseY, horizontalDelta, verticalDelta)
+                : super.onMenuScroll(mouseX, mouseY, horizontalDelta, verticalDelta);
     }
 
     @Override
@@ -281,7 +281,7 @@ public final class PlacedPaintingScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+        drawMenuBackground(graphics, mouseX, mouseY, partialTick);
         if (decorations != null) {
             decorations.render(graphics, mouseX, mouseY, partialTick);
             return;

@@ -1,0 +1,7 @@
+{
+    "pack": {
+        "description": "PupsiPaintings resources",
+        "pack_format": 63,
+        "supported_formats": { "min_inclusive": 63, "max_inclusive": 81 }
+    }
+}

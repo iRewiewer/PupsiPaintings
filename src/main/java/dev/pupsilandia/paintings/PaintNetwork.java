@@ -1,11 +1,13 @@
 package dev.pupsilandia.paintings;
 
+import dev.pupsilandia.paintings.network.PaintingPacketComponents;
 import dev.pupsilandia.paintings.client.PaintScreen;
 import dev.pupsilandia.paintings.client.PaintingAlbumScreen;
 import dev.pupsilandia.paintings.client.PaintingsTextures;
 import dev.pupsilandia.paintings.client.PlacedPaintingScreen;
 import dev.pupsilandia.paintings.easel.EaselEntity;
 import dev.pupsilandia.paintings.entity.CustomPainting;
+import dev.pupsilandia.paintings.network.PaintingChannel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -16,11 +18,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
 
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
@@ -39,10 +36,8 @@ public final class PaintNetwork {
     private static final int CHUNK_BYTES = 24 * 1024;
     private static final int RESPONSE_BUDGET = 4 * 1024 * 1024;
     private static final int RESPONSE_REQUESTS_PER_SECOND = 20;
-    private static final String VERSION = "18";
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(PupsiPaintings.ID, "main"),
-            () -> VERSION, VERSION::equals, VERSION::equals);
+    private static final PaintingChannel CHANNEL = new PaintingChannel(new ResourceLocation(PupsiPaintings.ID, "main"),
+            PaintingPacketComponents.PROTOCOL_VERSION);
     // These maps are only accessed on the server thread.
     private static final Map<ServerPlayer, Upload> UPLOADS = new WeakHashMap<>();
     private static final Map<ServerPlayer, ReplyBudget> REPLY_BUDGETS = new WeakHashMap<>();
@@ -53,78 +48,47 @@ public final class PaintNetwork {
     }
 
     static void register() {
-        CHANNEL.messageBuilder(ImageChunk.class, 0, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(ImageChunk::write).decoder(ImageChunk::read)
-                .consumerMainThread((chunk, context) -> receiveUpload(context.get().getSender(), chunk))
-                .add();
-        CHANNEL.messageBuilder(PaintResult.class, 1, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(PaintResult::write).decoder(PaintResult::read)
-                .consumerMainThread((result, context) -> Client.receiveResult(result))
-                .add();
-        CHANNEL.messageBuilder(ImageRequest.class, 2, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(ImageRequest::write).decoder(ImageRequest::read)
-                .consumerMainThread((request, context) -> receiveRequest(context.get().getSender(), request))
-                .add();
-        CHANNEL.messageBuilder(ImageResponse.class, 3, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(ImageResponse::write).decoder(ImageResponse::read)
-                .consumerMainThread((response, context) -> Client.receiveImage(response))
-                .add();
-        CHANNEL.messageBuilder(ItemImageRequest.class, 4, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(ItemImageRequest::write).decoder(ItemImageRequest::read)
-                .consumerMainThread((request, context) -> receiveItemRequest(context.get().getSender(), request))
-                .add();
-        CHANNEL.messageBuilder(AppearanceOpened.class, 5, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(AppearanceOpened::write).decoder(AppearanceOpened::read)
-                .consumerMainThread((edit, context) -> Client.openAppearance(edit))
-                .add();
-        CHANNEL.messageBuilder(AppearanceUpdate.class, 6, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(AppearanceUpdate::write).decoder(AppearanceUpdate::read)
-                .consumerMainThread((update, context) -> receiveAppearanceUpdate(context.get().getSender(), update))
-                .add();
-        CHANNEL.messageBuilder(HeldEditRequest.class, 7, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(HeldEditRequest::write).decoder(HeldEditRequest::read)
-                .consumerMainThread((request, context) -> receiveHeldEditRequest(context.get().getSender(), request))
-                .add();
-        CHANNEL.messageBuilder(HeldEditResponse.class, 8, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(HeldEditResponse::write).decoder(HeldEditResponse::read)
-                .consumerMainThread((response, context) -> Client.openHeldEdit(response))
-                .add();
-        CHANNEL.messageBuilder(AlbumTakeRequest.class, 9, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(AlbumTakeRequest::write).decoder(AlbumTakeRequest::read)
-                .consumerMainThread((request, context) -> {
-                    ServerPlayer player = context.get().getSender();
+        CHANNEL.serverbound(ImageChunk.class, 0, ImageChunk::write, ImageChunk::read, PaintNetwork::receiveUpload);
+        CHANNEL.clientbound(PaintResult.class, 1, PaintResult::write, PaintResult::read,
+                result -> Client.receiveResult(result));
+        CHANNEL.serverbound(ImageRequest.class, 2, ImageRequest::write, ImageRequest::read, PaintNetwork::receiveRequest);
+        CHANNEL.clientbound(ImageResponse.class, 3, ImageResponse::write, ImageResponse::read,
+                response -> Client.receiveImage(response));
+        CHANNEL.serverbound(ItemImageRequest.class, 4, ItemImageRequest::write, ItemImageRequest::read,
+                PaintNetwork::receiveItemRequest);
+        CHANNEL.clientbound(AppearanceOpened.class, 5, AppearanceOpened::write, AppearanceOpened::read,
+                edit -> Client.openAppearance(edit));
+        CHANNEL.serverbound(AppearanceUpdate.class, 6, AppearanceUpdate::write, AppearanceUpdate::read,
+                PaintNetwork::receiveAppearanceUpdate);
+        CHANNEL.serverbound(HeldEditRequest.class, 7, HeldEditRequest::write, HeldEditRequest::read,
+                PaintNetwork::receiveHeldEditRequest);
+        CHANNEL.clientbound(HeldEditResponse.class, 8, HeldEditResponse::write, HeldEditResponse::read,
+                response -> Client.openHeldEdit(response));
+        CHANNEL.serverbound(AlbumTakeRequest.class, 9, AlbumTakeRequest::write, AlbumTakeRequest::read,
+                (player, request) -> {
                     if (player != null) {
                         takeAlbumPainting(player, request.hand, request.slot, request.revision, request.index);
                     }
-                })
-                .add();
-        CHANNEL.messageBuilder(AppearanceResult.class, 10, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(AppearanceResult::write).decoder(AppearanceResult::read)
-                .consumerMainThread((result, context) -> Client.finishAppearance(result))
-                .add();
-        CHANNEL.messageBuilder(AlbumMoveRequest.class, 11, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(AlbumMoveRequest::write).decoder(AlbumMoveRequest::read)
-                .consumerMainThread((request, context) -> {
-                    ServerPlayer player = context.get().getSender();
+                });
+        CHANNEL.clientbound(AppearanceResult.class, 10, AppearanceResult::write, AppearanceResult::read,
+                result -> Client.finishAppearance(result));
+        CHANNEL.serverbound(AlbumMoveRequest.class, 11, AlbumMoveRequest::write, AlbumMoveRequest::read,
+                (player, request) -> {
                     if (player != null) {
                         boolean accepted = moveAlbumPainting(player, request.hand, request.slot, request.revision, request.from, request.to);
-                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new AlbumMoveResult(request.requestId, accepted));
+                        CHANNEL.sendToPlayer(player, new AlbumMoveResult(request.requestId, accepted));
                     }
-                })
-                .add();
-        CHANNEL.messageBuilder(AlbumMoveResult.class, 12, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(AlbumMoveResult::write).decoder(AlbumMoveResult::read)
-                .consumerMainThread((result, context) -> Client.finishAlbumMove(result))
-                .add();
+                });
+        CHANNEL.clientbound(AlbumMoveResult.class, 12, AlbumMoveResult::write, AlbumMoveResult::read,
+                result -> Client.finishAlbumMove(result));
+        PaintingChannel.registerConnectionEvents(PaintNetwork::logout);
     }
 
-    static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            UPLOADS.remove(player);
-            REPLY_BUDGETS.remove(player);
-            APPEARANCE_EDITS.remove(player);
-            HELD_EDITS.remove(player);
-        }
+    private static void logout(ServerPlayer player) {
+        UPLOADS.remove(player);
+        REPLY_BUDGETS.remove(player);
+        APPEARANCE_EDITS.remove(player);
+        HELD_EDITS.remove(player);
     }
 
     public static UUID paint(InteractionHand hand, int widthPixels, int heightPixels, byte[] png, String title) {
@@ -204,7 +168,7 @@ public final class PaintNetwork {
 
     static boolean moveAlbumPainting(ServerPlayer player, InteractionHand hand, int slot, UUID revision, int from, int to) {
         ItemStack album = heldAlbum(player, hand, slot, revision);
-        if (album.isEmpty() || !PaintingAlbumItem.move(album, from, to)) {
+        if (album.isEmpty() || !PaintingAlbumItem.move(album, from, to, player.level().registryAccess())) {
             return false;
         }
         player.getInventory().setChanged();
@@ -227,7 +191,7 @@ public final class PaintNetwork {
         if (album.isEmpty()) {
             return false;
         }
-        ItemStack painting = PaintingAlbumItem.painting(album, index);
+        ItemStack painting = PaintingAlbumItem.painting(album, index, player.level().registryAccess());
         if (painting.isEmpty()) {
             return false;
         }
@@ -242,7 +206,7 @@ public final class PaintNetwork {
             player.displayClientMessage(Component.translatable("message.pupsipaintings.album_inventory_full"), true);
             return false;
         }
-        PaintingAlbumItem.remove(album, index);
+        PaintingAlbumItem.remove(album, index, player.level().registryAccess());
         player.inventoryMenu.broadcastChanges();
         return true;
     }
@@ -250,7 +214,7 @@ public final class PaintNetwork {
     public static void openAppearance(ServerPlayer player, CustomPainting painting) {
         var editor = new AppearanceOpened(painting.getId(), painting.getUUID(), UUID.randomUUID(), DisplaySettings.of(painting));
         APPEARANCE_EDITS.put(player, editor);
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), editor);
+        CHANNEL.sendToPlayer(player, editor);
     }
 
     public static boolean updateAppearance(UUID editId, UUID requestId, DisplaySettings settings) {
@@ -266,7 +230,7 @@ public final class PaintNetwork {
             return;
         }
         var result = new AppearanceResult(update.requestId, applyAppearance(player, update));
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), result);
+        CHANNEL.sendToPlayer(player, result);
     }
 
     private static AppearanceStatus applyAppearance(ServerPlayer player, AppearanceUpdate update) {
@@ -315,7 +279,7 @@ public final class PaintNetwork {
             return;
         }
         budget.remainingBytes -= edit.png.length;
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new HeldEditResponse(request.requestId, edit));
+        CHANNEL.sendToPlayer(player, new HeldEditResponse(request.requestId, edit));
     }
 
     @Nullable
@@ -545,7 +509,8 @@ public final class PaintNetwork {
         }
 
         var dropped = player.spawnAtLocation(stack);
-        if (dropped == null || !dropped.isAddedToWorld()) {
+        // spawnAtLocation can return a drop that the level rejected during insertion.
+        if (dropped == null || player.serverLevel().getEntity(dropped.getId()) != dropped) {
             return PaintOutcome.GIVE_FAILED;
         }
         consumeSupply(inventory, supplySlot);
@@ -679,7 +644,7 @@ public final class PaintNetwork {
 
     static boolean hasAccessibleItemImage(ServerPlayer player, UUID imageId) {
         for (InteractionHand hand : InteractionHand.values()) {
-            for (ItemStack painting : PaintingAlbumItem.paintings(player.getItemInHand(hand))) {
+            for (ItemStack painting : PaintingAlbumItem.paintings(player.getItemInHand(hand), player.level().registryAccess())) {
                 if (imageId.equals(PaintingItem.imageId(painting))) {
                     return true;
                 }
@@ -730,12 +695,12 @@ public final class PaintNetwork {
             return;
         }
         budget.remainingBytes -= responseCost;
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+        CHANNEL.sendToPlayer(player,
                 new ImageResponse(imageId, image == null ? new byte[0] : image));
     }
 
     private static void reply(ServerPlayer player, UUID attempt, PaintOutcome outcome) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new PaintResult(attempt, outcome.accepted, outcome.message()));
+        CHANNEL.sendToPlayer(player, new PaintResult(attempt, outcome.accepted, outcome.message()));
     }
 
     private static void showOutcome(ServerPlayer player, PaintOutcome outcome) {
@@ -774,8 +739,7 @@ public final class PaintNetwork {
         private static UUID pendingHeldEdit;
 
         private static boolean hasChannel() {
-            var listener = Minecraft.getInstance().getConnection();
-            return listener != null && CHANNEL.isRemotePresent(listener.getConnection());
+            return CHANNEL.canSendToServer();
         }
 
         private static void requestHeldEdit(InteractionHand hand) {
@@ -999,13 +963,13 @@ public final class PaintNetwork {
 
     private record PaintResult(UUID attempt, boolean accepted, Component message) {
         private static PaintResult read(FriendlyByteBuf buffer) {
-            return new PaintResult(buffer.readUUID(), buffer.readBoolean(), buffer.readComponent());
+            return new PaintResult(buffer.readUUID(), buffer.readBoolean(), PaintingPacketComponents.read(buffer));
         }
 
         private void write(FriendlyByteBuf buffer) {
             buffer.writeUUID(attempt);
             buffer.writeBoolean(accepted);
-            buffer.writeComponent(message);
+            PaintingPacketComponents.write(buffer, message);
         }
     }
 

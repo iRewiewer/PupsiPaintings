@@ -157,12 +157,12 @@ final class PaintLayersPanel extends PaintEditorPanel {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (delta != 0 && mouseX >= x && mouseX < x + panelWidth
+    protected boolean onMenuScroll(double mouseX, double mouseY, double horizontalDelta, double verticalDelta) {
+        if (verticalDelta != 0 && mouseX >= x && mouseX < x + panelWidth
                 && mouseY >= y + LIST_TOP && mouseY < y + LIST_TOP + rows * ROW_HEIGHT) {
-            scroll(delta > 0 ? -1 : 1);
+            scroll(verticalDelta > 0 ? -1 : 1);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.onMenuScroll(mouseX, mouseY, horizontalDelta, verticalDelta);
     }
 }

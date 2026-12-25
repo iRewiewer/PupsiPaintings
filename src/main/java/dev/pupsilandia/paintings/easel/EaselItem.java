@@ -1,5 +1,6 @@
 package dev.pupsilandia.paintings.easel;
 
+import dev.pupsilandia.paintings.platform.PaintingGameEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
@@ -8,7 +9,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.gameevent.GameEvent;
 
 final class EaselItem extends Item {
     EaselItem(Properties properties) {
@@ -38,7 +38,7 @@ final class EaselItem extends Item {
             return InteractionResult.FAIL;
         }
         easel.playPlaceSound();
-        level.gameEvent(player, GameEvent.ENTITY_PLACE, easel.position());
+        PaintingGameEvents.placed(player, easel);
         if (!player.getAbilities().instabuild) {
             context.getItemInHand().shrink(1);
         }

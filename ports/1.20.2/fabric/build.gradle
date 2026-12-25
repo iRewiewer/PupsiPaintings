@@ -1,0 +1,55 @@
+plugins {
+    id 'fabric-loom' version '1.7.4'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.20.2'
+def fabricLoaderVersion = '0.16.14'
+def fabricApiVersion = '0.91.6+1.20.2'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-fabric-${minecraftVersion}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [file('src/main/java'), file('../src/main/java'),
+        new File(common, 'fabric/src/main/java'), new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('../src/main/resources'),
+        new File(common, 'fabric/src/main/resources'), new File(common, 'src/main/resources')])
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftVersion: minecraftVersion,
+            fabricLoaderVersion: fabricLoaderVersion, fabricApiVersion: fabricApiVersion]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

@@ -3,6 +3,8 @@ package dev.pupsilandia.paintings.plaque;
 import dev.pupsilandia.paintings.PaintingItem;
 import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.entity.CustomPainting;
+import dev.pupsilandia.paintings.network.PaintingChannel;
+import dev.pupsilandia.paintings.platform.PaintingReach;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -11,30 +13,18 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
 
 final class PlaqueNetwork {
     private static final String VERSION = "1";
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(PupsiPaintings.ID, "plaque"),
-            () -> VERSION, VERSION::equals, VERSION::equals);
+    private static final PaintingChannel CHANNEL = new PaintingChannel(new ResourceLocation(PupsiPaintings.ID, "plaque"), VERSION);
 
     private PlaqueNetwork() {
     }
 
     static void register() {
-        CHANNEL.messageBuilder(Opened.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Opened::write).decoder(Opened::read)
-                .consumerMainThread((opened, context) -> Client.open(opened)).add();
-        CHANNEL.messageBuilder(Update.class, 1, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(Update::write).decoder(Update::read)
-                .consumerMainThread((update, context) -> receiveUpdate(context.get().getSender(), update)).add();
-        CHANNEL.messageBuilder(Result.class, 2, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Result::write).decoder(Result::read)
-                .consumerMainThread((result, context) -> Client.result(result)).add();
+        CHANNEL.clientbound(Opened.class, 0, Opened::write, Opened::read, opened -> Client.open(opened));
+        CHANNEL.serverbound(Update.class, 1, Update::write, Update::read, PlaqueNetwork::receiveUpdate);
+        CHANNEL.clientbound(Result.class, 2, Result::write, Result::read, result -> Client.result(result));
     }
 
     static void open(ServerPlayer player, MuseumPlaque plaque, @Nullable CustomPainting painting, boolean editing) {
@@ -42,7 +32,7 @@ final class PlaqueNetwork {
         Opened opened = new Opened(plaque.getBlockPos(), editing ? plaque.revision() : null,
                 plaque.getBlockState().getValue(MuseumPlaqueBlock.STYLE), hasPainting,
                 hasPainting ? painting.title() : "", hasPainting ? painting.author() : "", plaque.description());
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), opened);
+        CHANNEL.sendToPlayer(player, opened);
     }
 
     static UUID submit(Opened opened, String draft, int style) {
@@ -58,14 +48,14 @@ final class PlaqueNetwork {
     private static void receiveUpdate(@Nullable ServerPlayer player, Update update) {
         if (player != null) {
             boolean accepted = apply(player, update.pos(), update.revision(), update.style(), update.description());
-            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Result(update.request(), accepted));
+            CHANNEL.sendToPlayer(player, new Result(update.request(), accepted));
         }
     }
 
     static boolean apply(ServerPlayer player, BlockPos pos, UUID revision, int style, String description) {
         ServerLevel level = player.serverLevel();
         if (style < MuseumPlaqueBlock.FIRST_STYLE || style > MuseumPlaqueBlock.LAST_STYLE
-                || !player.canReach(pos, 0) || !level.hasChunkAt(pos)
+                || !PaintingReach.canReach(player, pos, 0) || !level.hasChunkAt(pos)
                 || !(level.getBlockEntity(pos) instanceof MuseumPlaque plaque)
                 || !revision.equals(plaque.revision()) || !MuseumPlaqueBlock.canEdit(player, plaque)) {
             return false;

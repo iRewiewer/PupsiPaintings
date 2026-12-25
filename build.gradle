@@ -17,6 +17,11 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
 
+sourceSets.main {
+    java.srcDir 'forge/src/main/java'
+    resources.srcDir 'forge/src/main/resources'
+}
+
 minecraft {
     mappings channel: 'official', version: minecraftVersion
 

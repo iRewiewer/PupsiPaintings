@@ -7,9 +7,7 @@ import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingFraming;
 import dev.pupsilandia.paintings.PaintingLighting;
 import dev.pupsilandia.paintings.PaintingOffset;
-import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.entity.CustomPainting;
-import dev.pupsilandia.paintings.entity.ModEntities;
 import dev.pupsilandia.paintings.plaque.PlaqueReaderRenderer;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -26,24 +24,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class CustomPaintingRenderer extends EntityRenderer<CustomPainting> {
-    private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final ResourceLocation WHITE = new ResourceLocation("textures/misc/white.png");
     private static final float HALF_THICKNESS = 1.0F / (2 * PaintingFormat.PIXELS_PER_BLOCK);
     static final float CANVAS_FRONT_Z = -HALF_THICKNESS;
 
     public CustomPaintingRenderer(EntityRendererProvider.Context context) {
         super(context);
-    }
-
-    @SubscribeEvent
-    public static void registerRenderer(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(ModEntities.PAINTING.get(), CustomPaintingRenderer::new);
     }
 
     @Override
@@ -195,8 +183,8 @@ public final class CustomPaintingRenderer extends EntityRenderer<CustomPainting>
         float u1 = sprite.getU1();
         float v0 = sprite.getV0();
         float v1 = sprite.getV1();
-        float edgeU = sprite.getU(1);
-        float edgeV = sprite.getV(1);
+        float edgeU = SpriteCoordinates.u(sprite, 1);
+        float edgeV = SpriteCoordinates.v(sprite, 1);
 
         vertex(pose, target, right, bottom, back, u0, v1, Direction.SOUTH, white, light);
         vertex(pose, target, left, bottom, back, u1, v1, Direction.SOUTH, white, light);

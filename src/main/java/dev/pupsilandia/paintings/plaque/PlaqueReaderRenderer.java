@@ -3,7 +3,6 @@ package dev.pupsilandia.paintings.plaque;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.entity.CustomPainting;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -22,13 +21,8 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PlaqueReaderRenderer implements BlockEntityRenderer<MuseumPlaque> {
     private static final int PANEL_WIDTH = 160;
     private static final int PADDING = 6;
@@ -37,13 +31,8 @@ public final class PlaqueReaderRenderer implements BlockEntityRenderer<MuseumPla
     private static final float CARD_SCALE = 0.0105F;
     private final Font font;
 
-    private PlaqueReaderRenderer(BlockEntityRendererProvider.Context context) {
+    public PlaqueReaderRenderer(BlockEntityRendererProvider.Context context) {
         font = context.getFont();
-    }
-
-    @SubscribeEvent
-    public static void registerRenderer(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(Plaques.BLOCK_ENTITY.get(), PlaqueReaderRenderer::new);
     }
 
     public static boolean canRenderWithScreen(@Nullable Screen screen) {

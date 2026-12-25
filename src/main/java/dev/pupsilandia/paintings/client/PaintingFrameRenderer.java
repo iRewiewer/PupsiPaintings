@@ -48,8 +48,9 @@ final class PaintingFrameRenderer {
     private static final float PITCH_COS = 0.989F;
     private static final float PITCH_SIN = -0.148F;
     private static final int BLOCK_VERTEX_WORDS = DefaultVertexFormat.BLOCK.getIntegerSize();
-    private static final int BLOCK_UV_WORD = DefaultVertexFormat.BLOCK.getOffset(2) / Integer.BYTES;
-    private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final int BLOCK_UV_WORD = (DefaultVertexFormat.ELEMENT_POSITION.getByteSize()
+            + DefaultVertexFormat.ELEMENT_COLOR.getByteSize()) / Integer.BYTES;
+    private static final ResourceLocation WHITE = new ResourceLocation("textures/misc/white.png");
     private static final int MESH_LIMIT = 48;
     private static final Map<MeshKey, Mesh> MESHES = new LinkedHashMap<>(16, 0.75F, true);
 
@@ -311,11 +312,11 @@ final class PaintingFrameRenderer {
     }
 
     private static float spriteU(TextureAtlasSprite sprite, float pixels) {
-        return sprite.getU(insetSpriteCoordinate(pixels, sprite.contents().width()));
+        return SpriteCoordinates.u(sprite, insetSpriteCoordinate(pixels, sprite.contents().width()));
     }
 
     private static float spriteV(TextureAtlasSprite sprite, float pixels) {
-        return sprite.getV(insetSpriteCoordinate(pixels, sprite.contents().height()));
+        return SpriteCoordinates.v(sprite, insetSpriteCoordinate(pixels, sprite.contents().height()));
     }
 
     private static float insetSpriteCoordinate(float pixels, int texels) {
@@ -538,7 +539,7 @@ final class PaintingFrameRenderer {
     }
 
     private static Knot knot(float inset, float depth, String sprite, int tint) {
-        return new Knot(inset, depth, new Material(ResourceLocation.withDefaultNamespace("block/" + sprite), tint));
+        return new Knot(inset, depth, new Material(new ResourceLocation("block/" + sprite), tint));
     }
 
     private record Material(ResourceLocation sprite, int tint) {

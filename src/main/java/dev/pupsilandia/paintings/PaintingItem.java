@@ -1,18 +1,20 @@
 package dev.pupsilandia.paintings;
 
 import dev.pupsilandia.paintings.entity.CustomPainting;
+import dev.pupsilandia.paintings.platform.PaintingGameEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
 
 import javax.annotation.Nullable;
 import java.util.UUID;
@@ -46,15 +48,15 @@ public final class PaintingItem {
     public static ItemStack create(UUID imageId, int widthPixels, int heightPixels, String title, String author,
                                    PaintingLighting lighting, PaintingFraming framing) {
         ItemStack stack = new ItemStack(Items.PAINTING);
-        CompoundTag painting = stack.getOrCreateTagElement(DATA_TAG);
         String cleanTitle = sanitizeTitle(title);
         String cleanAuthor = sanitizeAuthor(author);
-        if (!cleanAuthor.isEmpty()) {
-            painting.putString("Author", cleanAuthor);
-        }
-        writeArtwork(painting, imageId, widthPixels, heightPixels, cleanTitle, lighting, framing);
-        stack.setHoverName(hoverName(cleanTitle));
-        stack.hideTooltipPart(ItemStack.TooltipPart.ADDITIONAL);
+        PaintingStackData.edit(stack, DATA_TAG, painting -> {
+            if (!cleanAuthor.isEmpty()) {
+                painting.putString("Author", cleanAuthor);
+            }
+            writeArtwork(painting, imageId, widthPixels, heightPixels, cleanTitle, lighting, framing);
+        });
+        PaintingStackData.setDisplayName(stack, hoverName(cleanTitle), true);
         return stack;
     }
 
@@ -65,10 +67,10 @@ public final class PaintingItem {
         }
         ItemStack replacement = original.copy();
         String cleanTitle = sanitizeTitle(title);
-        writeArtwork(replacement.getOrCreateTagElement(DATA_TAG), imageId, widthPixels, heightPixels, cleanTitle, lighting,
-                framing);
+        PaintingStackData.edit(replacement, DATA_TAG,
+                painting -> writeArtwork(painting, imageId, widthPixels, heightPixels, cleanTitle, lighting, framing));
         if (!cleanTitle.equals(title(original))) {
-            replacement.setHoverName(hoverName(cleanTitle));
+            PaintingStackData.setDisplayName(replacement, hoverName(cleanTitle), false);
         }
         return replacement;
     }
@@ -141,9 +143,8 @@ public final class PaintingItem {
     }
 
     public static ItemStack withOffset(ItemStack painting, PaintingOffset offset) {
-        CompoundTag data = dataOf(painting);
-        if (data != null) {
-            offset.write(data);
+        if (dataOf(painting) != null) {
+            PaintingStackData.edit(painting, DATA_TAG, offset::write);
         }
         return painting;
     }
@@ -154,9 +155,8 @@ public final class PaintingItem {
     }
 
     public static ItemStack withPlaque(ItemStack painting, PaintingPlaque plaque) {
-        CompoundTag data = dataOf(painting);
-        if (data != null) {
-            plaque.write(data);
+        if (dataOf(painting) != null) {
+            PaintingStackData.edit(painting, DATA_TAG, plaque::write);
         }
         return painting;
     }
@@ -195,7 +195,7 @@ public final class PaintingItem {
 
     @Nullable
     private static CompoundTag dataOf(ItemStack stack) {
-        return stack.is(Items.PAINTING) ? stack.getTagElement(DATA_TAG) : null;
+        return stack.is(Items.PAINTING) ? PaintingStackData.read(stack, DATA_TAG) : null;
     }
 
     @Nullable
@@ -208,13 +208,13 @@ public final class PaintingItem {
         return data.getUUID("Image");
     }
 
-    static void editInAir(PlayerInteractEvent.RightClickItem event) {
-        if (event.getLevel().isClientSide() && event.getEntity().isAlive() && !event.getEntity().isSpectator()
-                && imageId(event.getItemStack()) != null && Client.isAimingAtAir()) {
-            PaintNetwork.requestHeldEdit(event.getHand());
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            event.setCanceled(true);
+    static InteractionResult editInAir(Player player, Level level, InteractionHand hand) {
+        if (level.isClientSide() && player.isAlive() && !player.isSpectator()
+                && imageId(player.getItemInHand(hand)) != null && Client.isAimingAtAir()) {
+            PaintNetwork.requestHeldEdit(hand);
+            return InteractionResult.SUCCESS;
         }
+        return InteractionResult.PASS;
     }
 
     private static final class Client {
@@ -224,40 +224,32 @@ public final class PaintingItem {
         }
     }
 
-    // Let protection and interaction handlers already on the Forge bus act before custom placement.
-    static void place(PlayerInteractEvent.RightClickBlock event) {
-        ItemStack stack = event.getItemStack();
+    static InteractionResult place(Player player, Level level, ItemStack stack, BlockPos clickedPos, Direction face) {
         CompoundTag data = dataOf(stack);
-        if (data == null || event.getEntity().isSpectator() || event.getUseItem() == Event.Result.DENY) {
-            return;
+        if (data == null || player.isSpectator()) {
+            return InteractionResult.PASS;
         }
 
-        event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.FAIL);
-        var player = event.getEntity();
-        Direction face = event.getFace();
         if (face == null || !face.getAxis().isHorizontal()) {
-            return;
+            return InteractionResult.FAIL;
         }
-        var pos = event.getPos().relative(face);
+        var pos = clickedPos.relative(face);
         if (!player.mayUseItemAt(pos, face, stack)) {
-            return;
+            return InteractionResult.FAIL;
         }
 
         UUID imageId = readImageId(data);
         if (imageId == null) {
-            return;
+            return InteractionResult.FAIL;
         }
 
-        var level = event.getLevel();
         if (level.isClientSide()) {
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            return;
+            return InteractionResult.SUCCESS;
         }
 
         if (PaintingStore.find(player.getServer(), imageId) == null) {
             player.displayClientMessage(Component.translatable("message.pupsipaintings.missing_image"), true);
-            return;
+            return InteractionResult.FAIL;
         }
 
         CustomPainting painting = CustomPainting.create(level, pos, face, imageId, data.getInt("Width"),
@@ -265,14 +257,14 @@ public final class PaintingItem {
                 PaintingFraming.read(data), PaintingOffset.read(data), PaintingPlaque.read(data));
         if (painting == null || !painting.canPlaceOffset(player, stack, painting.offset()) || !level.addFreshEntity(painting)) {
             player.displayClientMessage(Component.translatable("message.pupsipaintings.needs_wall"), true);
-            return;
+            return InteractionResult.FAIL;
         }
 
         painting.playPlacementSound();
-        level.gameEvent(player, GameEvent.ENTITY_PLACE, painting.position());
+        PaintingGameEvents.placed(player, painting);
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }
-        event.setCancellationResult(InteractionResult.CONSUME);
+        return InteractionResult.CONSUME;
     }
 }

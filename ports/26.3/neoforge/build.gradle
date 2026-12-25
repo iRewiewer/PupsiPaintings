@@ -1,0 +1,81 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def targetNeoForge = '26.3.0.119'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = 'pupsipaintings-neoforge-26.3'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+def sourceRoots = [projectDir,
+        projectDir.parentFile,
+        new File(common, 'ports/26.2/neoforge'),
+        new File(common, 'ports/26.2'),
+        new File(common, 'ports/26.1/neoforge'),
+        new File(common, 'ports/26.1'),
+        new File(common, 'ports/1.21.11/neoforge'),
+        new File(common, 'ports/1.21.11'),
+        new File(common, 'ports/1.21.9/neoforge'),
+        new File(common, 'ports/1.21.9'),
+        new File(common, 'ports/1.21.6/neoforge'),
+        new File(common, 'ports/1.21.6'),
+        new File(common, 'ports/1.21.5/neoforge'),
+        new File(common, 'ports/1.21.5'),
+        new File(common, 'ports/1.21.2/neoforge'),
+        new File(common, 'ports/1.21.2'),
+        new File(common, 'ports/1.21'),
+        new File(common, 'ports/1.21/neoforge'),
+        new File(common, 'ports/1.20.5'),
+        new File(common, 'ports/1.20.5/neoforge'),
+        new File(common, 'ports/1.20.3'),
+        new File(common, 'ports/1.20.2/neoforge'),
+        new File(common, 'ports/1.20.2'),
+        common]
+useLayeredSources(sourceSets.main.java, sourceRoots.collect { new File(it, 'src/main/java') })
+useLayeredSources(sourceSets.main.resources, sourceRoots.collect { new File(it, 'src/main/resources') })
+sourceSets.main.java.exclude('dev/pupsilandia/paintings/NeoForgeItemUse.java')
+sourceSets.main.resources.exclude('META-INF/mods.toml', 'fabric.mod.json', 'data/*/recipes/**', 'data/*/advancements/**')
+
+neoForge {
+    enable {
+        it.version = targetNeoForge
+        it.disableRecompilation = true
+    }
+
+    mods {
+        pupsipaintings {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [
+            modVersion: version,
+            minecraftRange: '[26.3]',
+            neoForgeRange: "[${targetNeoForge}]"
+    ]
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

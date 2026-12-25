@@ -2,7 +2,7 @@
 
 PupsiPaintings lets you turn your own images into Minecraft paintings. Import and crop a photo or screenshot, edit it in-game, then display it with a 3D frame and plaque or set it on an easel.
 
-**PupsiPaintings 1.20** targets **Minecraft 1.20.1**, **Forge 47.4.20**, and **Java 17**. For multiplayer, install the same mod version on the server and each client.
+**PupsiPaintings 1.20** has Forge, Fabric, and NeoForge builds from **Minecraft 1.20.1 through 26.4.1** wherever each loader has a release. Forge and Fabric also cover **Minecraft 1.20**. Use **Java 17** through 1.20.4, **Java 21** from 1.20.5 through 1.21.11, and **Java 25** from 26.1 onward. Forge has no releases for 1.20.5 and 1.21.2. For multiplayer, use the same mod version and loader on the server and each client. See the [loader compatibility notes](.docs/compatibility.md) for shared JARs and tested versions.
 
 ## In Minecraft
 
@@ -51,12 +51,32 @@ Select **Grid** to see thumbnails of the whole Album. Drag a thumbnail onto the 
 
 ## Build and run
 
-Install JDK 17 and set `JAVA_HOME` to its directory. The checked-in Gradle wrapper downloads the build dependencies on the first run.
+Set `JAVA_HOME` to JDK 17 for Minecraft 1.20 through 1.20.4, JDK 21 for Minecraft 1.20.5 through 1.21.11, or JDK 25 for Minecraft 26.1 and later. For legacy NeoForge and NeoForge 1.20.4, also make a Java 21 installation available to Gradle for its build tools. The wrapper downloads build dependencies on the first run.
 
-- Windows build: `gradlew.bat build` from this directory.
-- Linux or macOS build: `sh ./gradlew build` from this directory.
-- Development client: `run.bat` or `sh ./run.sh`. This starts a separate Forge client with its game directory under `run/`.
-- To install a local build, copy `build/libs/pupsipaintings-forge-1.20.1-1.20.jar` to the profile’s `mods` directory while Minecraft is closed. Remove any older PupsiPaintings JAR from that directory.
+| Loader | Windows build | Linux or macOS build | Output directory |
+| --- | --- | --- | --- |
+| Forge | `gradlew.bat build` | `sh ./gradlew build` | `build/libs/` |
+| Fabric | `gradlew.bat -p fabric build` | `sh ./gradlew -p fabric build` | `fabric/build/libs/` |
+| NeoForge | `gradlew.bat -p neoforge build` | `sh ./gradlew -p neoforge build` | `neoforge/build/libs/` |
+
+- The table builds Minecraft 1.20.1. For 1.20.2, use `gradlew.bat -p ports/1.20.2/<loader> build` on Windows or `sh ./gradlew -p ports/1.20.2/<loader> build` on Linux or macOS. Find the JAR under `ports/1.20.2/<loader>/build/libs/`.
+- The shared Forge and Fabric builds for Minecraft 1.20.3 and 1.20.4 use `gradlew.bat -p ports/1.20.3/<loader> build` on Windows or `sh ./gradlew -p ports/1.20.3/<loader> build` on Linux or macOS.
+- The NeoForge builds for Minecraft 1.20.3 and 1.20.4 use `gradlew.bat -p ports/<minecraft>/neoforge build` on Windows or `sh ./gradlew -p ports/<minecraft>/neoforge build` on Linux or macOS. Find the JAR under `ports/<minecraft>/neoforge/build/libs/`.
+- The shared Forge and Fabric builds for Minecraft 1.20 and 1.20.1 use `gradlew.bat -p ports/1.20/<loader> build` on Windows or `sh ./gradlew -p ports/1.20/<loader> build` on Linux or macOS.
+- The shared Fabric and NeoForge builds for Minecraft 1.20.5 and 1.20.6 use `gradlew.bat -p ports/1.20.5/<loader> build` on Windows or `sh ./gradlew -p ports/1.20.5/<loader> build` on Linux or macOS.
+- Forge 1.20.6 uses `gradle\forge-wrapper\gradlew.bat -p ports/1.20.6/forge build` on Windows or `sh gradle/forge-wrapper/gradlew -p ports/1.20.6/forge build` on Linux or macOS. Make JDK 25 available to Gradle for Forge's build tools alongside JDK 21.
+- The shared Minecraft 1.21 and 1.21.1 profiles use `-p ports/1.21/<loader> build`. Use the usual wrapper for Fabric and NeoForge and `gradle/forge-wrapper/` for Forge.
+- For Minecraft 1.21.2 through 1.21.4, build Fabric and NeoForge with `-p ports/1.21.2/<loader> build`. The Forge 1.21.3 and 1.21.4 profile uses `-p ports/1.21.3/forge build` with `gradle/forge-wrapper/`.
+- For Minecraft 1.21.5, use `-p ports/1.21.5/<loader> build`. Use `gradle/fabric-1.10-wrapper/` for Fabric, `gradle/forge-wrapper/` for Forge, and the root wrapper for NeoForge.
+- For Minecraft 1.21.6 through 1.21.8, use `-p ports/1.21.6/<loader> build` with the same wrappers. Each loader builds one JAR for all three patches.
+- For Minecraft 1.21.9 and 1.21.10, use `-p ports/1.21.9/<loader> build`. Use the Gradle 9.3.1 wrapper under `gradle/forge-wrapper/` for Forge and Fabric, and the root wrapper for NeoForge.
+- For Minecraft 1.21.11, use `-p ports/1.21.11/<loader> build` with the Gradle 9.3.1 wrapper under `gradle/forge-wrapper/` for all three loaders.
+- For Minecraft 26.1 through 26.1.2, use `-p ports/26.1/<loader> build` with the Gradle 9.3.1 wrapper under `gradle/forge-wrapper/` for all three loaders.
+- For Minecraft 26.2, use `-p ports/26.2/<loader> build`. Use `gradle/gradle-9.5-wrapper/` for Forge, `gradle/gradle-9.8-wrapper/` for Fabric, and `gradle/forge-wrapper/` for NeoForge.
+- For Minecraft 26.3, use `-p ports/26.3/<loader> build`. Use `gradle/gradle-9.7-wrapper/` for Forge, `gradle/gradle-9.8-wrapper/` for Fabric, and `gradle/forge-wrapper/` for NeoForge.
+- For Minecraft 26.4 and 26.4.1, use `-p ports/26.4/<loader> build` with the same wrappers. Each loader builds one JAR for both patches.
+- Start the default Forge development client with `run.bat` or `sh ./run.sh`. For another profile, replace `build` with `runClient` in the matching command. Each development client uses a separate game directory.
+- To install a local build, choose the PupsiPaintings JAR whose filename includes your loader and Minecraft version. With Minecraft closed, copy it to `mods` and remove any older PupsiPaintings JAR from that directory. Fabric also requires the matching Fabric API mod.
 
 ## World data
 

@@ -1,6 +1,7 @@
 package dev.pupsilandia.paintings.easel;
 
 import com.mojang.logging.LogUtils;
+import dev.pupsilandia.paintings.client.PaintingMenuScreen;
 import dev.pupsilandia.paintings.easel.EaselNetwork.TiltStatus;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -10,14 +11,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
-public final class EaselSettingsScreen extends Screen {
+public final class EaselSettingsScreen extends PaintingMenuScreen {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int PANEL_WIDTH = 244;
     private static final int PANEL_HEIGHT = 84;

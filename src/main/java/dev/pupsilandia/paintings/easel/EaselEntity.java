@@ -1,5 +1,10 @@
 package dev.pupsilandia.paintings.easel;
 
+import dev.pupsilandia.paintings.PaintingStackData;
+import dev.pupsilandia.paintings.platform.PaintingEntityData;
+
+import dev.pupsilandia.paintings.platform.PaintingReach;
+
 import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingFrame;
 import dev.pupsilandia.paintings.PaintingFraming;
@@ -19,7 +24,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -29,7 +33,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 
-public final class EaselEntity extends Entity {
+public final class EaselEntity extends PaintingEaselEntity {
     public static final int MAX_TILT = 30;
     public static final int DEFAULT_TILT = 12;
     public static final float SHELF_HEIGHT = 0.94F;
@@ -54,10 +58,10 @@ public final class EaselEntity extends Entity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        entityData.define(FACING, Direction.NORTH);
-        entityData.define(TILT, DEFAULT_TILT);
-        entityData.define(DISPLAY, ItemStack.EMPTY);
+    protected void definePaintingData(PaintingEntityData data) {
+        data.define(FACING, Direction.NORTH);
+        data.define(TILT, DEFAULT_TILT);
+        data.define(DISPLAY, ItemStack.EMPTY);
     }
 
     public Direction facing() {
@@ -138,7 +142,7 @@ public final class EaselEntity extends Entity {
 
     boolean canEdit(ServerPlayer player) {
         return isAlive() && player.serverLevel() == level() && player.serverLevel().getEntity(getId()) == this
-                && canUse(player, player.getMainHandItem()) && player.canReach(this, REACH_PADDING);
+                && canUse(player, player.getMainHandItem()) && PaintingReach.canReach(player, this, REACH_PADDING);
     }
 
     private boolean canUse(Player player, ItemStack stack) {
@@ -336,7 +340,7 @@ public final class EaselEntity extends Entity {
         setFacing(Direction.from2DDataValue(tag.getByte("Facing")));
         int angle = tag.contains("Tilt") ? tag.getInt("Tilt") : DEFAULT_TILT;
         entityData.set(TILT, Mth.clamp(angle, 0, MAX_TILT));
-        ItemStack painting = ItemStack.of(tag.getCompound("Display"));
+        ItemStack painting = PaintingStackData.readStored(tag.getCompound("Display"), level().registryAccess());
         entityData.set(DISPLAY, PaintingItem.imageId(painting) != null && painting.getCount() == 1
                 ? painting : ItemStack.EMPTY);
     }
@@ -347,7 +351,7 @@ public final class EaselEntity extends Entity {
         tag.putInt("Tilt", tilt());
         ItemStack painting = entityData.get(DISPLAY);
         if (!painting.isEmpty()) {
-            tag.put("Display", painting.save(new CompoundTag()));
+            tag.put("Display", PaintingStackData.writeStored(painting, level().registryAccess()));
         }
     }
 }

@@ -1,13 +1,16 @@
 package dev.pupsilandia.paintings;
 
+import dev.pupsilandia.paintings.platform.PaintingDataFactory;
+import dev.pupsilandia.paintings.platform.PaintingSavedData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.saveddata.SavedData;
 
 import javax.annotation.Nullable;
 import java.util.UUID;
 
-final class PaintingStore extends SavedData {
+final class PaintingStore extends PaintingSavedData {
+    private static final PaintingDataFactory<PaintingStore> FACTORY =
+            new PaintingDataFactory<>(() -> new PaintingStore(new byte[0]), PaintingStore::load);
     private final byte[] png;
 
     private PaintingStore(byte[] png) {
@@ -27,7 +30,7 @@ final class PaintingStore extends SavedData {
         if (server == null) {
             return null;
         }
-        PaintingStore image = server.overworld().getDataStorage().get(PaintingStore::load, key(id));
+        PaintingStore image = FACTORY.find(server.overworld().getDataStorage(), key(id));
         if (image == null || !PaintingFormat.hasSupportedPngHeader(image.png)) {
             return null;
         }
@@ -43,7 +46,7 @@ final class PaintingStore extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag data) {
+    protected CompoundTag writePaintingData(CompoundTag data) {
         data.putByteArray("Png", png);
         return data;
     }

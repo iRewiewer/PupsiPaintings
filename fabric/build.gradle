@@ -1,0 +1,59 @@
+plugins {
+    id 'fabric-loom' version '1.7.4'
+}
+
+def commonProperties = new Properties()
+file('../gradle.properties').withInputStream { commonProperties.load(it) }
+def minecraftVersion = commonProperties.getProperty('minecraftVersion')
+def fabricLoaderVersion = '0.16.14'
+def fabricApiVersion = '0.92.13+1.20.1'
+
+version = commonProperties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-fabric-${minecraftVersion}"
+
+if (JavaVersion.current() != JavaVersion.VERSION_17) {
+    throw new GradleException('PupsiPaintings for Minecraft 1.20.1 requires JDK 17. Set JAVA_HOME to your JDK 17 installation and retry.')
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+}
+
+sourceSets.main.java.srcDir '../src/main/java'
+
+tasks.named('processResources', ProcessResources).configure {
+    from('../src/main/resources')
+    def modProperties = [
+        modVersion: version,
+        minecraftVersion: minecraftVersion,
+        fabricLoaderVersion: fabricLoaderVersion,
+        fabricApiVersion: fabricApiVersion
+    ]
+    inputs.properties modProperties
+    filesMatching('fabric.mod.json') {
+        expand modProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from('../LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

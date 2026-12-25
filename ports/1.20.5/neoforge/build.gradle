@@ -1,0 +1,63 @@
+plugins {
+    id 'net.neoforged.gradle.userdev' version '7.0.116'
+}
+
+def neoForgeVersion = '20.5.21-beta'
+def common = file('../../..')
+def previousPort = new File(common, 'ports/1.20.3')
+def neoForgeBase = new File(common, 'ports/1.20.2')
+def currentPort = new File(common, 'ports/1.20.5')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-neoforge-1.20.5-1.20.6"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [file('src/main/java'), new File(currentPort, 'src/main/java'),
+        new File(previousPort, 'src/main/java'), new File(neoForgeBase, 'neoforge/src/main/java'),
+        new File(neoForgeBase, 'src/main/java'), new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('src/main/resources'), new File(currentPort, 'src/main/resources'),
+        new File(previousPort, 'src/main/resources'), new File(neoForgeBase, 'neoforge/src/main/resources'),
+        new File(neoForgeBase, 'src/main/resources'), new File(common, 'src/main/resources')])
+sourceSets.main.resources.exclude('META-INF/mods.toml', 'fabric.mod.json')
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [
+            modVersion: version,
+            minecraftRange: '[1.20.5],[1.20.6]',
+            neoForgeRange: '[20.5.21-beta],[20.6.144]'
+    ]
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neoForgeVersion}"
+}
+
+runs {
+    configureEach {
+        modSource sourceSets.main
+    }
+    client { }
+    server { }
+    gameTestServer { }
+}

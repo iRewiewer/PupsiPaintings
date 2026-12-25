@@ -4,10 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.pupsilandia.paintings.PaintingFormat;
-import dev.pupsilandia.paintings.PupsiPaintings;
 import dev.pupsilandia.paintings.easel.EaselEntity;
 import dev.pupsilandia.paintings.easel.EaselSettingsScreen;
-import dev.pupsilandia.paintings.easel.Easels;
 import java.util.Arrays;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
@@ -22,19 +20,14 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-@Mod.EventBusSubscriber(modid = PupsiPaintings.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class EaselRenderer extends EntityRenderer<EaselEntity> {
-    private static final ResourceLocation GRAIN = ResourceLocation.withDefaultNamespace("block/stripped_spruce_log");
-    private static final ResourceLocation END_GRAIN = ResourceLocation.withDefaultNamespace("block/stripped_spruce_log_top");
-    private static final ResourceLocation SHELF = ResourceLocation.withDefaultNamespace("block/spruce_planks");
-    private static final ResourceLocation FITTINGS = ResourceLocation.withDefaultNamespace("block/iron_block");
+    private static final ResourceLocation GRAIN = new ResourceLocation("block/stripped_spruce_log");
+    private static final ResourceLocation END_GRAIN = new ResourceLocation("block/stripped_spruce_log_top");
+    private static final ResourceLocation SHELF = new ResourceLocation("block/spruce_planks");
+    private static final ResourceLocation FITTINGS = new ResourceLocation("block/iron_block");
     private static final float[][] CORNERS = {
             {-0.5F, 0, -0.5F}, {0.5F, 0, -0.5F}, {0.5F, 1, -0.5F}, {-0.5F, 1, -0.5F},
             {-0.5F, 0, 0.5F}, {0.5F, 0, 0.5F}, {0.5F, 1, 0.5F}, {-0.5F, 1, 0.5F}
@@ -53,13 +46,8 @@ public final class EaselRenderer extends EntityRenderer<EaselEntity> {
                     0.12F, 0.87F, EaselEntity.SHELF_DEPTH + EaselEntity.SUPPORT_DEPTH, 0.11F, FITTINGS)
     };
 
-    private EaselRenderer(EntityRendererProvider.Context context) {
+    public EaselRenderer(EntityRendererProvider.Context context) {
         super(context);
-    }
-
-    @SubscribeEvent
-    public static void registerRenderer(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(Easels.EASEL_ENTITY.get(), EaselRenderer::new);
     }
 
     @Override
@@ -156,19 +144,19 @@ public final class EaselRenderer extends EntityRenderer<EaselEntity> {
         float uEnd = uOrigin + width;
         int textureWidth = sprite.contents().width();
         int textureHeight = sprite.contents().height();
-        float v1 = sprite.getV(atlasCoordinate(1, textureHeight));
+        float v1 = SpriteCoordinates.v(sprite, atlasCoordinate(1, textureHeight));
         for (int uTile = Mth.floor(uOrigin); uTile < Mth.ceil(uEnd); uTile++) {
             float startU = Math.max(uOrigin, uTile);
             float endU = Math.min(uEnd, uTile + 1);
             float left = (startU - uOrigin) / width;
             float right = (endU - uOrigin) / width;
-            float u0 = sprite.getU(atlasCoordinate(startU - uTile, textureWidth));
-            float u1 = sprite.getU(atlasCoordinate(endU - uTile, textureWidth));
+            float u0 = SpriteCoordinates.u(sprite, atlasCoordinate(startU - uTile, textureWidth));
+            float u1 = SpriteCoordinates.u(sprite, atlasCoordinate(endU - uTile, textureWidth));
             for (int vTile = 0; vTile < Mth.ceil(vSpan); vTile++) {
                 float endV = Math.min(vSpan, vTile + 1);
                 float bottom = vTile / vSpan;
                 float top = endV / vSpan;
-                float v0 = sprite.getV(atlasCoordinate(1 + vTile - endV, textureHeight));
+                float v0 = SpriteCoordinates.v(sprite, atlasCoordinate(1 + vTile - endV, textureHeight));
                 vertex(pose, target, bottomLeft, bottomRight, topLeft, left, bottom, width, length, u0, v1, normal, light);
                 vertex(pose, target, bottomLeft, bottomRight, topLeft, right, bottom, width, length, u1, v1, normal, light);
                 vertex(pose, target, bottomLeft, bottomRight, topLeft, right, top, width, length, u1, v0, normal, light);

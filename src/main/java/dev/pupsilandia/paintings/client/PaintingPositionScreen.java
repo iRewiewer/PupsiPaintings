@@ -11,7 +11,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-final class PaintingPositionScreen extends Screen {
+final class PaintingPositionScreen extends PaintingMenuScreen {
     private static final int PANEL_WIDTH = 244;
     private static final int PANEL_HEIGHT = 77;
     private static final int PADDING = 8;

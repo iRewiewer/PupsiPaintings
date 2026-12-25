@@ -1,5 +1,7 @@
 package dev.pupsilandia.paintings.plaque;
 
+import dev.pupsilandia.paintings.platform.PaintingReach;
+
 import dev.pupsilandia.paintings.entity.CustomPainting;
 import java.util.Comparator;
 import javax.annotation.Nullable;
@@ -111,7 +113,7 @@ final class MuseumPlaqueBlock extends HorizontalDirectionalBlock implements Enti
         BlockState state = plaque.getBlockState();
         return player.isAlive() && !player.isSpectator() && level == player.serverLevel() && !plaque.isRemoved()
                 && state.is(Plaques.BLOCK.get()) && player.mayInteract(player.serverLevel(), pos)
-                && player.canReach(pos, 0) && player.mayUseItemAt(pos, state.getValue(FACING), ItemStack.EMPTY);
+                && PaintingReach.canReach(player, pos, 0) && player.mayUseItemAt(pos, state.getValue(FACING), ItemStack.EMPTY);
     }
 
     @Nullable

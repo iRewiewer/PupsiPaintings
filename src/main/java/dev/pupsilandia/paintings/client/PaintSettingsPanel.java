@@ -71,15 +71,11 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
         x = (width - panelWidth) / 2;
         y = (height - PANEL_HEIGHT) / 2;
         int controlWidth = panelWidth - 2 * PADDING;
-        Checkbox rememberColors = new Checkbox(x + PADDING, y + 32, controlWidth, BUTTON_HEIGHT,
-                Component.translatable("screen.pupsipaintings.settings.remember_colors"), remember) {
-            @Override
-            public void onPress() {
-                super.onPress();
-                remember = selected();
-                onChange.accept(remember);
-            }
-        };
+        Checkbox rememberColors = PaintingCheckboxes.create(font, x + PADDING, y + 32, controlWidth, BUTTON_HEIGHT,
+                Component.translatable("screen.pupsipaintings.settings.remember_colors"), remember, checked -> {
+                    remember = checked;
+                    onChange.accept(checked);
+                });
         rememberColors.setTooltip(Tooltip.create(Component.translatable("screen.pupsipaintings.settings.remember_colors_hint")));
 
         String lightingHints = onHeldGlowChange == null ? "screen.pupsipaintings.settings.glow_"

@@ -1,0 +1,54 @@
+plugins {
+    id 'net.neoforged.gradle.userdev' version '7.0.116'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.20.2'
+def neoForgeVersion = '20.2.93'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-neoforge-${minecraftVersion}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neoForgeVersion}"
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [file('src/main/java'), file('../src/main/java'),
+        new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('src/main/resources'), file('../src/main/resources'),
+        new File(common, 'src/main/resources')])
+
+runs {
+    configureEach {
+        modSource sourceSets.main
+    }
+    client { }
+    server { }
+    gameTestServer { }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftVersion: minecraftVersion, neoForgeVersion: neoForgeVersion]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

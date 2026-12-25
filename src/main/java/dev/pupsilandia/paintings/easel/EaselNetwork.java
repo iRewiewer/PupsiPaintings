@@ -1,48 +1,33 @@
 package dev.pupsilandia.paintings.easel;
 
 import dev.pupsilandia.paintings.PupsiPaintings;
+import dev.pupsilandia.paintings.network.PaintingChannel;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
 
 final class EaselNetwork {
     private static final String VERSION = "2";
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(PupsiPaintings.ID, "easel"),
-            () -> VERSION, VERSION::equals, VERSION::equals);
+    private static final PaintingChannel CHANNEL = new PaintingChannel(new ResourceLocation(PupsiPaintings.ID, "easel"), VERSION);
 
     private EaselNetwork() {
     }
 
     static void register() {
-        CHANNEL.messageBuilder(Open.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Open::write).decoder(Open::read)
-                .consumerMainThread((message, context) -> Client.open(message))
-                .add();
-        CHANNEL.messageBuilder(Apply.class, 1, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(Apply::write).decoder(Apply::read)
-                .consumerMainThread((message, context) -> {
-                    ServerPlayer player = context.get().getSender();
-                    if (player != null) {
-                        TiltStatus status = applyTilt(player, message);
-                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Result(message.requestId, status));
-                    }
-                })
-                .add();
-        CHANNEL.messageBuilder(Result.class, 2, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Result::write).decoder(Result::read)
-                .consumerMainThread((message, context) -> Client.finish(message))
-                .add();
+        CHANNEL.clientbound(Open.class, 0, Open::write, Open::read, message -> Client.open(message));
+        CHANNEL.serverbound(Apply.class, 1, Apply::write, Apply::read, (player, message) -> {
+            if (player != null) {
+                TiltStatus status = applyTilt(player, message);
+                CHANNEL.sendToPlayer(player, new Result(message.requestId, status));
+            }
+        });
+        CHANNEL.clientbound(Result.class, 2, Result::write, Result::read, message -> Client.finish(message));
     }
 
     static void open(ServerPlayer player, EaselEntity easel) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Open(easel.getId(), easel.getUUID(), easel.tilt()));
+        CHANNEL.sendToPlayer(player, new Open(easel.getId(), easel.getUUID(), easel.tilt()));
     }
 
     static void sendTilt(int entityId, UUID uuid, int previousTilt, int tilt, UUID requestId) {

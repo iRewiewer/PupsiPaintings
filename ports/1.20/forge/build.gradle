@@ -1,0 +1,63 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.54'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.20'
+def forgeVersion = '46.0.14'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-forge-1.20-1.20.1"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+useLayeredSources(sourceSets.main.java, [new File(common, 'forge/src/main/java'), new File(common, 'src/main/java')])
+useLayeredSources(sourceSets.main.resources, [file('src/main/resources'), new File(common, 'src/main/resources')])
+
+minecraft {
+    mappings channel: 'official', version: minecraftVersion
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            mods {
+                pupsipaintings {
+                    source sourceSets.main
+                }
+            }
+        }
+        client { }
+        server {
+            workingDirectory project.file('run/server')
+            args '--nogui'
+        }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}"
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    finalizedBy 'reobfJar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

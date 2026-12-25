@@ -23,7 +23,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,7 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
-final class PaintingDecorationsPanel extends AbstractContainerEventHandler {
+final class PaintingDecorationsPanel extends PaintingMenuPanel {
     private static final PaintingFrame[] FRAMES = PaintingFrame.values();
     private static final PaintingFrameSize[] FRAME_SIZES = PaintingFrameSize.values();
     private static final TextPosition[] TEXT_POSITIONS = TextPosition.values();
@@ -128,14 +127,8 @@ final class PaintingDecorationsPanel extends AbstractContainerEventHandler {
         framePrevious = arrow(-1, controlsX, frameY, frameText("previous"), this::turnFrame);
         frameNext = arrow(1, right - BUTTON_HEIGHT, frameY, frameText("next"), this::turnFrame);
         sizeSlider = new FrameSizeSlider(controlsX, frameY + BUTTON_HEIGHT + CONTROL_GAP, controlsWidth);
-        outsideCheckbox = new Checkbox(controlsX, sizeSlider.getY() + BUTTON_HEIGHT + CONTROL_GAP, controlsWidth,
-                BUTTON_HEIGHT, frameText("outside"), outsidePicture) {
-            @Override
-            public void onPress() {
-                super.onPress();
-                outsidePicture = selected();
-            }
-        };
+        outsideCheckbox = PaintingCheckboxes.create(font, controlsX, sizeSlider.getY() + BUTTON_HEIGHT + CONTROL_GAP,
+                controlsWidth, BUTTON_HEIGHT, frameText("outside"), outsidePicture, checked -> outsidePicture = checked);
         outsideCheckbox.setTooltip(Tooltip.create(frameText("outside_hint")));
 
         int plaqueY = outsideCheckbox.getY() + BUTTON_HEIGHT + 16;
@@ -357,14 +350,14 @@ final class PaintingDecorationsPanel extends AbstractContainerEventHandler {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double distance) {
+    protected boolean onMenuScroll(double mouseX, double mouseY, double horizontalDelta, double verticalDelta) {
         Viewport clip = previewClip();
-        if (clip.contains(mouseX, mouseY)) {
+        if ((horizontalDelta == 0 || verticalDelta != 0) && clip.contains(mouseX, mouseY)) {
             double step = PaintClientSettings.zoomMultiplier();
-            previewView.zoom(distance, step, mouseX, mouseY, fittedPreview(clip), clip, guiScale());
+            previewView.zoom(verticalDelta, step, mouseX, mouseY, fittedPreview(clip), clip, guiScale());
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, distance);
+        return super.onMenuScroll(mouseX, mouseY, horizontalDelta, verticalDelta);
     }
 
     @Override

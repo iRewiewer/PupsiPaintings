@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="AGPL-3.0-only"
+
+[[mods]]
+modId="pupsipaintings"
+version="${modVersion}"
+displayName="PupsiPaintings"
+description='''Import an image with the Paint Set and hang it as a painting.'''
+
+[[dependencies.pupsipaintings]]
+modId="neoforge"
+mandatory=true
+versionRange="[${neoForgeVersion}]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.pupsipaintings]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraftVersion}]"
+ordering="NONE"
+side="BOTH"

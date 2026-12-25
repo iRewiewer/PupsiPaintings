@@ -4,7 +4,6 @@ import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,7 +12,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
-abstract class PaintEditorPanel extends AbstractContainerEventHandler {
+abstract class PaintEditorPanel extends PaintingMenuPanel {
     static final int PADDING = 12;
     static final int GAP = 6;
     static final int BUTTON_HEIGHT = 20;

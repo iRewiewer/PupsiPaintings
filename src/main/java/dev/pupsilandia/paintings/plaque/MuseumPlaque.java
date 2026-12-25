@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-final class MuseumPlaque extends BlockEntity {
+public final class MuseumPlaque extends BlockEntity {
     static final int MAX_DESCRIPTION_LENGTH = PaintingPlaque.MAX_DESCRIPTION_LENGTH;
     private static final String DESCRIPTION_TAG = "Description";
 

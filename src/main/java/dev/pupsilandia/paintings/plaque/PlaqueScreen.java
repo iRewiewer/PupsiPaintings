@@ -6,13 +6,13 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.pupsilandia.paintings.PaintingFrame;
+import dev.pupsilandia.paintings.client.PaintingMenuScreen;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.locale.Language;
@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
 
-final class PlaqueScreen extends Screen {
+final class PlaqueScreen extends PaintingMenuScreen {
     private static final int PANEL_WIDTH = 300;
     private static final int EDIT_HEIGHT = 218;
     private static final int READ_HEIGHT = 178;
@@ -186,7 +186,7 @@ final class PlaqueScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+        drawMenuBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xff20232a);
         graphics.renderOutline(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xff6a707d);
         graphics.drawCenteredString(font, confirmingDiscard ? text("discard_prompt") : title, width / 2,

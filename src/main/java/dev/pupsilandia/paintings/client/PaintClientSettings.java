@@ -9,7 +9,6 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import dev.pupsilandia.paintings.PaintingLighting;
-import net.minecraftforge.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -33,7 +32,7 @@ final class PaintClientSettings {
     private static final String ZOOM_STEP_KEY = "zoomStepPercent";
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("pupsipaintings-client.json");
+    private static final Path FILE = PaintClientPaths.configDirectory().resolve("pupsipaintings-client.json");
     private static final PaintingLighting DEFAULT_GLOW = new PaintingLighting(true, PaintingLighting.MAX_LEVEL, 14);
     private static final Settings DEFAULTS = new Settings(false, List.of(), DEFAULT_GLOW, 5);
 

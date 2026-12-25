@@ -1,0 +1,17 @@
+import org.gradle.api.file.FileTreeElement
+import org.gradle.api.file.SourceDirectorySet
+
+ext.useLayeredSources = { SourceDirectorySet sources, List<File> directories ->
+    def roots = directories.collect { it.canonicalFile }
+    def rootPaths = roots.collect { it.toPath() }
+    sources.setSrcDirs(roots)
+    sources.exclude { FileTreeElement entry ->
+        if (entry.isDirectory()) {
+            return false
+        }
+        // The first directory that supplies a relative path owns that source or resource.
+        def filePath = entry.file.canonicalFile.toPath()
+        int layer = rootPaths.findIndexOf { filePath.startsWith(it) }
+        return layer > 0 && roots.take(layer).any { new File(it, entry.path).isFile() }
+    }
+}

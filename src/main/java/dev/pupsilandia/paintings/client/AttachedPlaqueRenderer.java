@@ -8,6 +8,7 @@ import dev.pupsilandia.paintings.PaintingPlaque;
 import dev.pupsilandia.paintings.entity.CustomPainting;
 import dev.pupsilandia.paintings.plaque.PlaqueReaderRenderer;
 import dev.pupsilandia.paintings.plaque.Plaques;
+import dev.pupsilandia.paintings.platform.PaintingReach;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -102,7 +103,7 @@ final class AttachedPlaqueRenderer {
         }
         float frameTime = client.getFrameTime();
         Vec3 start = cameraEntity.getEyePosition(frameTime);
-        double reach = client.player.getBlockReach();
+        double reach = PaintingReach.blockReach(client.player);
         HitResult hit = client.hitResult;
         if (hit != null && hit.getType() != HitResult.Type.MISS) {
             reach = Math.min(reach, start.distanceTo(hit.getLocation()));

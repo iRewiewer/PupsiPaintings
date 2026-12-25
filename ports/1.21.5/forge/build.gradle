@@ -1,0 +1,77 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.3'
+}
+
+def common = file('../../..')
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.21.5'
+def forgeVersion = '55.1.18'
+def gameLabel = minecraftVersion
+def minecraftRange = '[1.21.5]'
+def forgeRange = '[55.1.18]'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-forge-${gameLabel}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+def gameLayers = ['1.21.5', '1.21.2', '1.21', '1.20.5', '1.20.3', '1.20.2'].collect { new File(common, "ports/${it}") }
+def previousForge = new File(common, 'ports/1.21.3/forge')
+def sourceRoots = [projectDir, gameLayers.first(), previousForge] + gameLayers.tail() + [new File(common, 'forge'), common]
+useLayeredSources(sourceSets.main.java, sourceRoots.collect { new File(it, 'src/main/java') })
+useLayeredSources(sourceSets.main.resources, sourceRoots.collect { new File(it, 'src/main/resources') })
+
+minecraft {
+    mappings channel: 'official', version: minecraftVersion
+
+    runs {
+        configureEach {
+            systemProperty 'forge.enabledGameTestNamespaces', 'pupsipaintings'
+        }
+        register('client') {
+            workingDir = layout.projectDirectory.dir('run/client')
+        }
+        register('server') {
+            workingDir = layout.projectDirectory.dir('run/server')
+            args '--nogui'
+        }
+        register('gameTestServer') {
+            workingDir = layout.projectDirectory.dir('run/gametest')
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraftVersion}-${forgeVersion}")
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftRange: minecraftRange, forgeRange: forgeRange]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

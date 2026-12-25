@@ -1,0 +1,60 @@
+plugins {
+    id 'fabric-loom' version '1.7.4'
+}
+
+def common = file('../../..')
+def gameLayers = ['1.21', '1.20.5', '1.20.3', '1.20.2'].collect { new File(common, "ports/${it}") }
+def properties = new Properties()
+new File(common, 'gradle.properties').withInputStream { properties.load(it) }
+def minecraftVersion = '1.21'
+def hotfixMinecraftVersion = '1.21.1'
+def fabricLoaderVersion = '0.16.14'
+def fabricApiVersion = '0.102.0+1.21'
+
+version = properties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+base.archivesName = "pupsipaintings-fabric-${minecraftVersion}-${hotfixMinecraftVersion}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabricLoaderVersion}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+}
+
+apply from: new File(common, 'gradle/layered-sources.gradle')
+def sourceRoots = [projectDir, gameLayers.first()] +
+        gameLayers.tail().collectMany { [new File(it, 'fabric'), it] } +
+        [new File(common, 'fabric'), common]
+useLayeredSources(sourceSets.main.java, sourceRoots.collect { new File(it, 'src/main/java') })
+useLayeredSources(sourceSets.main.resources, sourceRoots.collect { new File(it, 'src/main/resources') })
+sourceSets.main.resources.exclude('data/*/recipes/**', 'data/*/advancements/**')
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [modVersion: version, minecraftVersion: minecraftVersion,
+            hotfixMinecraftVersion: hotfixMinecraftVersion, fabricLoaderVersion: fabricLoaderVersion,
+            fabricApiVersion: fabricApiVersion]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') {
+        expand metadata
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from new File(common, 'LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

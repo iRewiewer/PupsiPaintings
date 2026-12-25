@@ -1,0 +1,75 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.141'
+}
+
+def commonDirectory = layout.projectDirectory.dir('..')
+def sharedProperties = new Properties()
+sharedProperties.load(new StringReader(providers.fileContents(commonDirectory.file('gradle.properties')).asText.get()))
+
+def minecraftVersion = '1.20.1'
+def neoForgeVersion = '47.1.106'
+version = sharedProperties.getProperty('modVersion')
+group = 'dev.pupsilandia.paintings'
+
+base {
+    archivesName = "pupsipaintings-neoforge-${minecraftVersion}"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+sourceSets.main {
+    java.srcDir commonDirectory.dir('src/main/java')
+    java.srcDir commonDirectory.dir('forge/src/main/java')
+    resources.srcDir commonDirectory.dir('src/main/resources')
+    resources.srcDir commonDirectory.dir('forge/src/main/resources')
+}
+
+legacyForge {
+    // NeoForge 1.20.1 still uses Forge's package names, mod ID and metadata format.
+    enable {
+        it.neoForgeVersion = "${minecraftVersion}-${neoForgeVersion}"
+        it.disableRecompilation = true
+    }
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = project.file('run/server')
+            programArguments.add('--nogui')
+        }
+    }
+
+    mods {
+        pupsipaintings {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def modProperties = [
+        modVersion: project.version,
+        minecraftVersion: minecraftVersion,
+        forgeVersion: neoForgeVersion
+    ]
+    inputs.properties modProperties
+    filesMatching('META-INF/mods.toml') {
+        expand modProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    from commonDirectory.file('LICENSE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

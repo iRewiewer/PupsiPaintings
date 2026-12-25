@@ -1,0 +1,23 @@
+{
+    "schemaVersion": 1,
+    "id": "pupsipaintings",
+    "version": "${modVersion}",
+    "name": "PupsiPaintings",
+    "description": "Import images, edit pixel art in-game, and display custom paintings.",
+    "license": "AGPL-3.0-only",
+    "environment": "*",
+    "entrypoints": {
+        "main": ["dev.pupsilandia.paintings.PupsiPaintings"],
+        "client": ["dev.pupsilandia.paintings.client.FabricPaintingsClient"]
+    },
+    "mixins": [
+        { "config": "pupsipaintings.client.mixins.json", "environment": "client" },
+        { "config": "pupsipaintings.gui.mixins.json", "environment": "client" }
+    ],
+    "depends": {
+        "fabricloader": ">=${fabricLoaderVersion}",
+        "fabric-api": ["${fabricApiVersions}"],
+        "minecraft": ["${minecraftVersions}"],
+        "java": ">=21"
+    }
+}

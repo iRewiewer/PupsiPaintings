@@ -1,5 +1,6 @@
 package dev.pupsilandia.paintings.entity;
 
+import dev.pupsilandia.paintings.platform.PaintingEntityData;
 import dev.pupsilandia.paintings.PaintNetwork;
 import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingFrame;
@@ -9,6 +10,7 @@ import dev.pupsilandia.paintings.PaintingLighting;
 import dev.pupsilandia.paintings.PaintingOffset;
 import dev.pupsilandia.paintings.PaintingPlaque;
 import dev.pupsilandia.paintings.PupsiPaintings;
+import dev.pupsilandia.paintings.platform.PaintingReach;
 import dev.pupsilandia.paintings.light.PaintingLights;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,7 +32,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
@@ -41,7 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-public final class CustomPainting extends HangingEntity {
+public final class CustomPainting extends PaintingHangingEntity {
     private static final EntityDataAccessor<Optional<UUID>> IMAGE_ID =
             SynchedEntityData.defineId(CustomPainting.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> WIDTH =
@@ -130,16 +131,16 @@ public final class CustomPainting extends HangingEntity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        this.entityData.define(IMAGE_ID, Optional.empty());
-        this.entityData.define(WIDTH, PIXELS_PER_BLOCK);
-        this.entityData.define(HEIGHT, PIXELS_PER_BLOCK);
-        this.entityData.define(TITLE, "");
-        this.entityData.define(AUTHOR, "");
-        this.entityData.define(LIGHTING, PaintingLighting.NORMAL.packed());
-        this.entityData.define(FRAMING, PaintingFraming.NONE.packed());
-        this.entityData.define(OFFSET, PaintingOffset.ZERO.packed());
-        this.entityData.define(PLAQUE, new CompoundTag());
+    protected void definePaintingData(PaintingEntityData data) {
+        data.define(IMAGE_ID, Optional.empty());
+        data.define(WIDTH, PIXELS_PER_BLOCK);
+        data.define(HEIGHT, PIXELS_PER_BLOCK);
+        data.define(TITLE, "");
+        data.define(AUTHOR, "");
+        data.define(LIGHTING, PaintingLighting.NORMAL.packed());
+        data.define(FRAMING, PaintingFraming.NONE.packed());
+        data.define(OFFSET, PaintingOffset.ZERO.packed());
+        data.define(PLAQUE, new CompoundTag());
     }
 
     @Nullable
@@ -247,7 +248,7 @@ public final class CustomPainting extends HangingEntity {
         if (!player.isAlive() || player.isSpectator() || level != this.level() || !this.isAlive()
                 || this.imageId() == null || level.getEntity(this.getId()) != this
                 || !level.getWorldBorder().isWithinBounds(this.blockPosition()) || !level.mayInteract(player, this.getPos())
-                || !player.canReach(this, VANILLA_INTERACTION_REACH_PADDING)) {
+                || !PaintingReach.canReach(player, this, VANILLA_INTERACTION_REACH_PADDING)) {
             return false;
         }
         return canUsePaintSet(player, player.getMainHandItem()) || canUsePaintSet(player, player.getOffhandItem());
@@ -274,16 +275,6 @@ public final class CustomPainting extends HangingEntity {
         super.tick();
         if (!this.level().isClientSide() && !this.isRemoved() && this.lighting().emissionLevel() > 0) {
             PaintingLights.track(this);
-        }
-    }
-
-    @Override
-    public void onRemovedFromWorld() {
-        super.onRemovedFromWorld();
-        RemovalReason reason = this.getRemovalReason();
-        if (!this.level().isClientSide() && reason != null
-                && (reason.shouldDestroy() || reason == RemovalReason.CHANGED_DIMENSION)) {
-            PaintingLights.untrack(this);
         }
     }
 
@@ -505,11 +496,6 @@ public final class CustomPainting extends HangingEntity {
 
     @Override
     public void moveTo(double x, double y, double z, float yaw, float pitch) {
-        this.setPos(x, y, z);
-    }
-
-    @Override
-    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps, boolean teleport) {
         this.setPos(x, y, z);
     }
 
