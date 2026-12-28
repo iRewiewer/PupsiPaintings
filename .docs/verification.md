@@ -65,3 +65,13 @@ Version 1.19.8 adds Center to plaque text positions. Headless checks covered the
 Version 1.19.9 starts new paintings in Normal mode and uses 15 canvas brightness, 14 emitted light, and a 5% zoom step as the editor defaults. Headless checks covered fresh imports, held paintings and reopened projects, fresh and legacy settings, and scroll zoom. In-game visual review is pending.
 
 Version 1.19.10 fixes plaque targeting when Minecraft indexes the painting in a higher chunk section than the plaque. Headless checks used Minecraft’s entity sections to cover hover, pin, unpin, and obstruction on 3×6 and 3×16 paintings in all four wall directions. In-game visual review is pending.
+
+The editor toolbar update was tested with the built Forge 1.20.1 JAR in a disposable client. The check opened Crop and Editor, exercised the sun toggle and tool buttons, verified default Crayon, Eyedropper, Undo, and Redo shortcuts, and rebound Line to Shift+L through Settings. The client confirmed that the binding reached the local settings file and that a new plaque defaulted to Center. The toolbar rendered at two GUI scales. The Forge 26.4 source profile also compiled.
+
+A follow-up Forge 1.20.1 client check verified that imported artwork starts on Image with Layer 1 available, reopened projects restore the saved active layer, and clicking Redo restores the undone change. The Redo button disables when the redo history is empty. Undo and Redo fit beside the tools at both checked GUI scales.
+
+The Move and brush-size update passed a disposable Forge 1.20.1 client check. The client set a wider Crayon stroke with the size slider, dragged a rectangle selection, moved its pixels with a live preview, and verified release, cancel, Undo, and Redo. The expanded toolbar rendered at two GUI scales. A separate document check exercised clamping, overlapping translucent moves, and source-backed Image layers.
+
+Wave and Flat Amethyst frames rendered in a disposable Forge 1.20.1 client. The profile control fit at both tested GUI scales, and reopening Decorations retained the selection. Framing combinations passed packed-byte and NBT round trips. Older project versions 1–6 loaded as Wave, and version 7 retained Flat with its other decorations. The painting network protocol changed so multiplayer peers need matching builds.
+
+Pupsilandia’s 1.0.0 build was rebuilt for Minecraft 1.20.1 and Forge 47.4.20 with the revised icons. The packaged JAR matched all 24 GUI and item texture source files. Its compiled classes matched the previously installed build byte for byte. The installed JAR matched the verified build’s SHA-256. In-game review of the revised icons is pending.

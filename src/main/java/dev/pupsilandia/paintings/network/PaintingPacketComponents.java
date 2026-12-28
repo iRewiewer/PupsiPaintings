@@ -4,7 +4,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 
 public final class PaintingPacketComponents {
-    public static final String PROTOCOL_VERSION = "18";
+    public static final String PROTOCOL_VERSION = "20";
 
     private PaintingPacketComponents() {
     }

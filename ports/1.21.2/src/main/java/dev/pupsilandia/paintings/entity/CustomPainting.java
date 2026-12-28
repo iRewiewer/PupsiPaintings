@@ -223,7 +223,7 @@ public final class CustomPainting extends PaintingHangingEntity {
 
     public void setFrame(PaintingFrame frame) {
         PaintingFraming current = this.framing();
-        this.setFraming(new PaintingFraming(frame, current.outside(), current.size()));
+        this.setFraming(new PaintingFraming(frame, current.outside(), current.size(), current.profile()));
     }
 
     public PaintingFraming framing() {

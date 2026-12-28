@@ -9,7 +9,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 public final class PaintingPacketComponents {
-    public static final String PROTOCOL_VERSION = "19";
+    public static final String PROTOCOL_VERSION = "21";
     private static final StreamCodec<ByteBuf, Component> CODEC =
             ByteBufCodecs.fromCodec(ComponentSerialization.CODEC, NbtAccounter::defaultQuota);
 

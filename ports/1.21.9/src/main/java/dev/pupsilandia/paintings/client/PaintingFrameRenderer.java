@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingFrame;
+import dev.pupsilandia.paintings.PaintingFrameProfile;
 import dev.pupsilandia.paintings.PaintingFraming;
 import dev.pupsilandia.paintings.PaintingPlaque;
 import dev.pupsilandia.paintings.client.PaintPreviewTexture.Viewport;
@@ -428,6 +429,9 @@ public final class PaintingFrameRenderer {
         if (profile == null) {
             return new Mesh(halfWidth, halfHeight, 0, 0, List.of(), List.of());
         }
+        if (key.framing().profile() == PaintingFrameProfile.FLAT) {
+            profile = flatProfile(profile);
+        }
         Knot innerLip = profile[profile.length - 1];
         // Keep a visible opening on legacy sub-block canvases, then apply the chosen fixed profile size.
         float fittedStandard = Math.min(PIXEL, Math.min(halfWidth, halfHeight) * 0.46F / innerLip.inset());
@@ -458,6 +462,21 @@ public final class PaintingFrameRenderer {
                 .filter(face -> viewDepth(face.normalX(), face.normalY(), face.normalZ()) < -0.001F)
                 .sorted(Comparator.comparingDouble(Face::depthFromViewer).reversed()).toList();
         return new Mesh(halfWidth, halfHeight, depth, overhang, faces, visible);
+    }
+
+    private static Knot[] flatProfile(Knot[] wave) {
+        Knot outerWall = wave[1];
+        Knot crest = outerWall;
+        for (int index = 2; index < wave.length; index++) {
+            if (wave[index].depth() >= crest.depth()) {
+                crest = wave[index];
+            }
+        }
+        float innerInset = wave[wave.length - 1].inset();
+        // Keep the Wave profile's width and maximum depth. A single bevel slopes down to
+        // a shallow inside edge, and the lip still returns to the canvas plane.
+        return new Knot[]{wave[0], new Knot(0, crest.depth(), outerWall.material()),
+                new Knot(innerInset, crest.depth() * 0.35F, crest.material()), new Knot(innerInset, 0, crest.material())};
     }
 
     private static float profileLength(Knot start, Knot end) {

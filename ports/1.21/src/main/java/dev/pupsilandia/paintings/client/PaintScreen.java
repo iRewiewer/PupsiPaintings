@@ -43,6 +43,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class PaintScreen extends PaintingMenuScreen {
@@ -59,21 +60,18 @@ public final class PaintScreen extends PaintingMenuScreen {
     private static final int LABEL_COLOR = 0xd7dbe0;
     private static final int SECONDARY_COLOR = 0xbfc6ce;
     private static final int BUTTON_HEIGHT = 20;
-    private static final int LIGHTING_BUTTON_WIDTH = 66;
     private static final int DECORATIONS_BUTTON_WIDTH = 84;
     private static final int PANELS_BUTTON_WIDTH = 96;
     private static final int FIT_BUTTON_WIDTH = 38;
     private static final int DIMENSION_FIELD_WIDTH = 40;
     private static final int CROP_TAB_WIDTH = 46;
-    private static final int CRAYON_TAB_WIDTH = 52;
-    private static final int TOOL_SELECTOR_WIDTH = 76;
-    private static final int LAYERS_BUTTON_WIDTH = 52;
-    private static final int ROTATE_BUTTON_WIDTH = 48;
+    private static final int EDITOR_TAB_WIDTH = 52;
+    private static final int TOOL_OPTION_WIDTH = 108;
     private static final int DEFAULT_EFFECT_STRENGTH = 25;
     private static final int ICON_SIZE = 16;
     private static final int RECENT_SWATCH_WIDTH = 19;
+    private static final int COMPACT_SWATCH_WIDTH = 13;
     private static final int RECENT_GAP = 4;
-    private static final int UNDO_WIDTH = 50;
     private static final int MARGIN = 10;
     private static final int GAP = 6;
     private static final int TEXTURE_PADDING = 4;
@@ -81,12 +79,11 @@ public final class PaintScreen extends PaintingMenuScreen {
     private static final long PAINT_TIMEOUT_MILLIS = 30_000;
     private static final String[] FILE_EXTENSIONS = {"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif"};
     private static final AtomicBoolean FILE_PICKER_OPEN = new AtomicBoolean();
-    private static final ResourceLocation PALETTE_ICON = PaintingIdentifiers.id(
-            PupsiPaintings.ID, "textures/gui/palette.png");
-    private static final ResourceLocation EYEDROPPER_ICON = PaintingIdentifiers.id(
-            PupsiPaintings.ID, "textures/gui/eyedropper.png");
-    private static final ResourceLocation SETTINGS_ICON = PaintingIdentifiers.id(
-            PupsiPaintings.ID, "textures/gui/settings.png");
+    private static final ResourceLocation PALETTE_ICON = guiIcon("palette");
+    private static final ResourceLocation EYEDROPPER_ICON = guiIcon("eyedropper");
+    private static final ResourceLocation SETTINGS_ICON = guiIcon("settings");
+    private static final ResourceLocation SUN_GLOW_ICON = guiIcon("sun_glow");
+    private static final ResourceLocation SUN_NORMAL_ICON = guiIcon("sun_normal");
     private static final List<Integer> RECENT_COLORS = new ArrayList<>(PaintClientSettings.savedRecentColors());
 
     private final InteractionHand hand;
@@ -120,7 +117,6 @@ public final class PaintScreen extends PaintingMenuScreen {
     private PaintSettingsPanel settingsPanel;
     private PaintingDecorationsPanel decorationsPanel;
     private PaintPanelsPanel panelsPanel;
-    private PaintToolPanel toolPanel;
     private PaintLayersPanel layersPanel;
     private PaintRotationPanel rotationPanel;
     private String rotationDraftAngle = "0";
@@ -133,10 +129,12 @@ public final class PaintScreen extends PaintingMenuScreen {
     private PaintTool drawingTool = PaintTool.BRUSH;
     private int fillTolerance;
     private int effectStrength = DEFAULT_EFFECT_STRENGTH;
+    private int brushSize = 1;
     private boolean drawingStroke;
     private int lineEndX;
     private int lineEndY;
     private List<PaintPixelTools.Pixel> selectionPoints;
+    private PaintPixelTools.Pixel moveStart;
     private BitSet selectionPreview;
     private boolean selectionPreviewDirty;
     private boolean panningCanvas;
@@ -156,6 +154,7 @@ public final class PaintScreen extends PaintingMenuScreen {
     private int panelY;
     private int panelWidth;
     private int panelHeight;
+    private PaintToolbarLayout toolbar;
     private int toolsY;
     private int dimensionY;
     private int statusY;
@@ -167,7 +166,9 @@ public final class PaintScreen extends PaintingMenuScreen {
     private EditBox titleBox;
     private Button paintButton;
     private Button undoButton;
-    private Button toolSelectorButton;
+    private Button redoButton;
+    private ToolIconButton lightingButton;
+    private Button clearSelectionButton;
     private Button rotateButton;
     private Button decorationsButton;
     private Button panelsButton;
@@ -247,7 +248,8 @@ public final class PaintScreen extends PaintingMenuScreen {
         panelHeight = document == null ? 84 : Math.min(PANEL_MAX_HEIGHT, height - MARGIN);
         panelX = (width - panelWidth) / 2;
         panelY = (height - panelHeight) / 2;
-        toolsY = panelY + 25;
+        toolbar = PaintToolbarLayout.fit(panelWidth - 2 * MARGIN, PaintTool.values().length + 1);
+        toolsY = panelY + 3 + BUTTON_HEIGHT + GAP;
         dimensionY = panelY + panelHeight - 80;
         statusY = panelY + panelHeight - 54;
         sourceViewport = null;
@@ -260,7 +262,9 @@ public final class PaintScreen extends PaintingMenuScreen {
         titleBox = null;
         paintButton = null;
         undoButton = null;
-        toolSelectorButton = null;
+        redoButton = null;
+        lightingButton = null;
+        clearSelectionButton = null;
         rotateButton = null;
         decorationsButton = null;
         panelsButton = null;
@@ -276,9 +280,6 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
         if (panelsPanel != null) {
             panelsPanel.resize(width, height);
-        }
-        if (toolPanel != null) {
-            toolPanel.resize(width, height);
         }
         if (layersPanel != null) {
             layersPanel.resize(width, height);
@@ -299,7 +300,7 @@ public final class PaintScreen extends PaintingMenuScreen {
         addRenderableWidget(new ToolIconButton(settingsX, panelY + 3, SETTINGS_ICON, "settings", this::openSettings));
         addFooterButtons();
         if (document != null) {
-            addLightingButton();
+            addEditorTabs();
             decorationsButton = addButton("decorations.title", settingsX - GAP - DECORATIONS_BUTTON_WIDTH, panelY + 3,
                     DECORATIONS_BUTTON_WIDTH, this::openDecorations);
             decorationsButton.active = !isBusy();
@@ -309,19 +310,38 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
     }
 
-    private void addLightingButton() {
-        Button lighting = Button.builder(Component.empty(), button -> {
-            glowPainting = !glowPainting;
-            updateLightingButton(button);
-        }).bounds(panelX + MARGIN, panelY + 3, LIGHTING_BUTTON_WIDTH, BUTTON_HEIGHT).build();
-        updateLightingButton(lighting);
-        lighting.active = !isBusy();
-        addRenderableWidget(lighting);
+    private static ResourceLocation guiIcon(String name) {
+        return PaintingIdentifiers.id(PupsiPaintings.ID, "textures/gui/" + name + ".png");
     }
 
-    private void updateLightingButton(Button button) {
-        button.setMessage(text(glowPainting ? "lighting_glow" : "lighting_normal"));
-        button.setTooltip(Tooltip.create(text(glowPainting ? "lighting_glow_hint" : "lighting_normal_hint")));
+    private void addEditorTabs() {
+        int left = panelX + MARGIN;
+        int top = panelY + 3;
+        Button crop = addButton("crop", left, top, CROP_TAB_WIDTH, () -> setDrawMode(false));
+        Button editor = addButton("editor", left + CROP_TAB_WIDTH + GAP, top, EDITOR_TAB_WIDTH, () -> setDrawMode(true));
+        crop.active = sourceWidth > 0 && !isBusy();
+        editor.active = !isBusy();
+        Button selected = drawMode ? editor : crop;
+        selected.setMessage(selected.getMessage().copy().withStyle(ChatFormatting.BOLD));
+        lightingButton = addRenderableWidget(new ToolIconButton(topControlsRight() - BUTTON_HEIGHT, top,
+                SUN_NORMAL_ICON, "lighting_normal", this::toggleLighting));
+        updateLightingButton();
+    }
+
+    private int topControlsRight() {
+        return panelX + MARGIN + CROP_TAB_WIDTH + EDITOR_TAB_WIDTH + 2 * GAP + BUTTON_HEIGHT;
+    }
+
+    private void toggleLighting() {
+        glowPainting = !glowPainting;
+        updateLightingButton();
+    }
+
+    private void updateLightingButton() {
+        lightingButton.icon = glowPainting ? SUN_GLOW_ICON : SUN_NORMAL_ICON;
+        String label = glowPainting ? "lighting_glow" : "lighting_normal";
+        lightingButton.setMessage(text(label));
+        lightingButton.setTooltip(Tooltip.create(tooltip(label, label + "_hint", null)));
     }
 
     private void addFooterButtons() {
@@ -347,29 +367,16 @@ public final class PaintScreen extends PaintingMenuScreen {
 
     private void addEditorTools() {
         int left = panelX + MARGIN;
-        Button crop = addButton("crop", left, toolsY, CROP_TAB_WIDTH, () -> setDrawMode(false));
-        Button crayon = addButton("crayon", left + CROP_TAB_WIDTH + GAP, toolsY, CRAYON_TAB_WIDTH, () -> setDrawMode(true));
-        crop.active = sourceWidth > 0 && !isBusy();
-        crayon.active = !isBusy();
-        Button selected = drawMode ? crayon : crop;
-        selected.setMessage(selected.getMessage().copy().withStyle(ChatFormatting.BOLD));
         int right = panelX + panelWidth - MARGIN;
-        int toolX = toolControlsX();
         if (drawMode) {
-            addRenderableWidget(new ToolIconButton(toolX, toolsY, PALETTE_ICON, "choose_color", this::openColorPicker));
-            addRenderableWidget(new ToolIconButton(toolX + BUTTON_HEIGHT + GAP, toolsY, EYEDROPPER_ICON, "eyedropper",
-                    this::startEyedropper));
-            undoButton = addButton("undo", right - UNDO_WIDTH, toolsY, UNDO_WIDTH, this::undoStroke);
-            undoButton.setTooltip(Tooltip.create(text("history_shortcuts")));
-            addRecentColorButtons();
-            updateRecentColorButtons();
-            addDrawingToolButtons(left);
-            addCrayonZoomControls(right);
+            addDrawingToolButtons(left, right);
+            addEditorControls(left, right);
+            addCrayonZoomControls(toolbar.zoomRight(right));
         } else {
             int resetX = right - 64;
             int zoomInX = resetX - GAP - BUTTON_HEIGHT;
             int zoomOutX = zoomInX - GAP - BUTTON_HEIGHT;
-            addRenderableWidget(new SmoothnessSlider(toolX, toolsY, zoomOutX - GAP - toolX));
+            addRenderableWidget(new SmoothnessSlider(left, toolsY, zoomOutX - GAP - left));
             addZoomButton(zoomOutX, toolsY, "−", "zoom_out", () -> zoomCrop(-1, 0.5, 0.5));
             addZoomButton(zoomInX, toolsY, "+", "zoom_in", () -> zoomCrop(1, 0.5, 0.5));
             Button reset = addButton("reset_crop", resetX, toolsY, 64,
@@ -379,46 +386,117 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
     }
 
-    private void addDrawingToolButtons(int left) {
-        int y = crayonZoomY();
-        toolSelectorButton = addRenderableWidget(Button.builder(Component.empty(), button -> openToolPanel())
-                .bounds(left, y, TOOL_SELECTOR_WIDTH, BUTTON_HEIGHT).build());
-        updateToolSelector();
-        toolSelectorButton.active = !isBusy();
-        int layersX = left + TOOL_SELECTOR_WIDTH + GAP;
-        Button layers = addButton("editor_layers", layersX, y, LAYERS_BUTTON_WIDTH, this::openLayersPanel);
-        layers.setTooltip(Tooltip.create(text("editor_layers_hint")));
-        layers.active = !isBusy();
-        rotateButton = addButton("editor_rotate", layersX + LAYERS_BUTTON_WIDTH + GAP, y, ROTATE_BUTTON_WIDTH,
-                this::openRotationPanel);
-        rotateButton.setTooltip(Tooltip.create(text("editor_rotate_hint")));
+    private void addDrawingToolButtons(int left, int right) {
+        int columns = toolbar.toolColumns();
+        int buttonWidth = toolbar.toolWidth();
+        int step = buttonWidth + toolbar.toolGap();
+        int index = 0;
+        for (PaintTool tool : PaintTool.values()) {
+            int x = left + index % columns * step;
+            int y = toolsY + index / columns * (BUTTON_HEIGHT + GAP);
+            String label = "tool." + tool.key();
+            addIcon(x, y, buttonWidth, guiIcon("tool_" + tool.key()), label, label + "_hint", PaintEditorShortcut.forTool(tool),
+                    () -> selectDrawingTool(tool)).highlightWhen(() -> drawingTool == tool && !pickingColor);
+            index++;
+        }
+        addIcon(left + index % columns * step, toolsY + index / columns * (BUTTON_HEIGHT + GAP), buttonWidth,
+                EYEDROPPER_ICON, "eyedropper", "eyedropper_hint", PaintEditorShortcut.EYEDROPPER, this::startEyedropper)
+                .highlightWhen(() -> pickingColor);
+        int undoX = right - PaintToolbarLayout.HISTORY_WIDTH;
+        if (toolbar.sizeOnToolRow()) {
+            int sizeWidth = PaintToolbarLayout.SIZE_WIDTH;
+            addRenderableWidget(new BrushSizeSlider(undoX - GAP - sizeWidth, toolsY, sizeWidth));
+        }
+        undoButton = addIcon(undoX, toolsY, guiIcon("undo"), "undo", "undo_hint",
+                PaintEditorShortcut.UNDO, this::undoStroke);
+        redoButton = addIcon(right - BUTTON_HEIGHT, toolsY, guiIcon("redo"), "redo", "redo_hint",
+                PaintEditorShortcut.REDO, this::redoStroke);
     }
 
-    private void updateToolSelector() {
-        toolSelectorButton.setMessage(text("tool_selector", PaintToolPanel.toolName(drawingTool)));
-        toolSelectorButton.setTooltip(Tooltip.create(PaintToolPanel.toolHint(drawingTool)));
+    private void addEditorControls(int left, int right) {
+        int y = editorControlsY();
+        int iconStep = BUTTON_HEIGHT + GAP;
+        addIcon(left, y, guiIcon("layers"), "editor_layers", "editor_layers_hint", null, this::openLayersPanel);
+        rotateButton = addIcon(left + iconStep, y, guiIcon("rotate"), "editor_rotate", "editor_rotate_hint",
+                PaintEditorShortcut.ROTATE, this::openRotationPanel);
+        addIcon(left + 2 * iconStep, y, PALETTE_ICON, "choose_color", "choose_color", null, this::openColorPicker);
+        if (!toolbar.sizeOnToolRow()) {
+            int sizeWidth = PaintToolbarLayout.COMPACT_SIZE_WIDTH;
+            addRenderableWidget(new BrushSizeSlider(right - sizeWidth, y, sizeWidth));
+        }
+        int clearX = crayonZoomStartX(toolbar.zoomRight(right)) - iconStep;
+        clearSelectionButton = addIcon(clearX, y, guiIcon("clear_selection"), "clear_selection", "clear_selection_hint",
+                null, this::clearSelection);
+        int colorsRight = clearX - GAP;
+        PaintTool.Parameter parameter = drawingTool.parameter();
+        if (parameter != null) {
+            if (toolOptionBelowToolbar()) {
+                addRenderableWidget(new ToolParameterSlider(left, y + BUTTON_HEIGHT + GAP, TOOL_OPTION_WIDTH, parameter));
+            } else {
+                int optionX = colorsRight - TOOL_OPTION_WIDTH;
+                addRenderableWidget(new ToolParameterSlider(optionX, y, TOOL_OPTION_WIDTH, parameter));
+                colorsRight = optionX - GAP;
+            }
+        }
+        addRecentColorButtons(left + 3 * iconStep, y, colorsRight);
+        updateRecentColorButtons();
     }
 
-    private void changeToolOptions(PaintToolPanel.ToolOptions options) {
-        fillTolerance = options.tolerance();
-        effectStrength = options.strength();
-        if (drawingTool != options.tool()) {
+    private boolean toolOptionBelowToolbar() {
+        int left = panelX + MARGIN;
+        int right = panelX + panelWidth - MARGIN;
+        int colorsLeft = left + 3 * (BUTTON_HEIGHT + GAP);
+        int colorsRight = crayonZoomStartX(toolbar.zoomRight(right)) - BUTTON_HEIGHT - 2 * GAP;
+        return drawingTool.parameter() != null
+                && colorsRight - colorsLeft < TOOL_OPTION_WIDTH + GAP + 2 * RECENT_SWATCH_WIDTH + RECENT_GAP;
+    }
+
+    private ToolIconButton addIcon(int x, int y, ResourceLocation icon, String label, String hint,
+                                   PaintEditorShortcut shortcut, Runnable action) {
+        return addIcon(x, y, BUTTON_HEIGHT, icon, label, hint, shortcut, action);
+    }
+
+    private ToolIconButton addIcon(int x, int y, int buttonWidth, ResourceLocation icon, String label, String hint,
+                                   PaintEditorShortcut shortcut, Runnable action) {
+        ToolIconButton button = new ToolIconButton(x, y, buttonWidth, icon, label, action);
+        button.setTooltip(Tooltip.create(tooltip(label, hint, shortcut)));
+        return addRenderableWidget(button);
+    }
+
+    private static Component tooltip(String label, String hint, PaintEditorShortcut shortcut) {
+        var tooltip = text(label).copy();
+        if (shortcut != null) {
+            var binding = PaintClientSettings.binding(shortcut);
+            if (binding.isBound()) {
+                tooltip.append(text("shortcut_hint", binding.label()));
+            }
+        }
+        if (!label.equals(hint)) {
+            tooltip.append("\n").append(text(hint));
+        }
+        return tooltip;
+    }
+
+    private void selectDrawingTool(PaintTool tool) {
+        if (!drawMode) {
+            drawingTool = tool;
+            setDrawMode(true);
+            return;
+        }
+        if (drawingTool != tool) {
             interruptDrawing();
-            drawingTool = options.tool();
+            drawingTool = tool;
             pickingColor = false;
-            updateToolSelector();
+            rebuildWidgets();
+        } else {
+            pickingColor = false;
         }
     }
 
-    private void openToolPanel() {
-        prepareEditorPanel();
-        var options = new PaintToolPanel.ToolOptions(drawingTool, fillTolerance, effectStrength);
-        toolPanel = new PaintToolPanel(font, width, height, options, this::changeToolOptions,
-                document.selection() != null, () -> {
-                    document.clearSelection();
-                    toolPanel = null;
-                    updateButtons();
-                }, () -> toolPanel = null);
+    private void clearSelection() {
+        interruptDrawing();
+        document.clearSelection();
+        updateButtons();
     }
 
     private void openLayersPanel() {
@@ -463,7 +541,7 @@ public final class PaintScreen extends PaintingMenuScreen {
     }
 
     private void addCrayonZoomControls(int right) {
-        int y = crayonZoomY();
+        int y = editorControlsY();
         int fitX = right - FIT_BUTTON_WIDTH;
         int zoomInX = fitX - GAP - BUTTON_HEIGHT;
         int zoomOutX = crayonZoomStartX(right);
@@ -487,8 +565,10 @@ public final class PaintScreen extends PaintingMenuScreen {
         fit.active = !isBusy();
     }
 
-    private int crayonZoomY() {
-        return toolsY + BUTTON_HEIGHT + GAP;
+    private int editorControlsY() {
+        int columns = toolbar.toolColumns();
+        int toolRows = (PaintTool.values().length + columns) / columns;
+        return toolsY + toolRows * (BUTTON_HEIGHT + GAP);
     }
 
     private int cropPreviewHeaderY() {
@@ -505,16 +585,11 @@ public final class PaintScreen extends PaintingMenuScreen {
         button.active = !isBusy();
     }
 
-    private int toolControlsX() {
-        return panelX + MARGIN + CROP_TAB_WIDTH + CRAYON_TAB_WIDTH + 2 * GAP;
-    }
-
-    private void addRecentColorButtons() {
-        int x = toolControlsX() + 2 * (BUTTON_HEIGHT + GAP);
-        int right = undoButton.getX() - GAP;
-        for (int index = 0; index < PaintClientSettings.MAX_RECENT_COLORS && x + RECENT_SWATCH_WIDTH <= right; index++) {
-            recentColorButtons.add(addRenderableWidget(new RecentColorButton(x, toolsY)));
-            x += RECENT_SWATCH_WIDTH + RECENT_GAP;
+    private void addRecentColorButtons(int x, int y, int right) {
+        int swatchWidth = right - x < 3 * RECENT_SWATCH_WIDTH + 2 * RECENT_GAP ? COMPACT_SWATCH_WIDTH : RECENT_SWATCH_WIDTH;
+        for (int index = 0; index < PaintClientSettings.MAX_RECENT_COLORS && x + swatchWidth <= right; index++) {
+            recentColorButtons.add(addRenderableWidget(new RecentColorButton(x, y, swatchWidth)));
+            x += swatchWidth + RECENT_GAP;
         }
     }
 
@@ -630,6 +705,7 @@ public final class PaintScreen extends PaintingMenuScreen {
         if (settingsPanel != null) {
             settingsPanel.saveSettings();
             settingsPanel = null;
+            rebuildWidgets();
         }
     }
 
@@ -682,9 +758,6 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
         if (layersPanel != null) {
             return layersPanel;
-        }
-        if (toolPanel != null) {
-            return toolPanel;
         }
         if (panelsPanel != null) {
             return panelsPanel;
@@ -739,6 +812,12 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
         if (undoButton != null) {
             undoButton.active = !isBusy() && document.canUndo();
+        }
+        if (redoButton != null) {
+            redoButton.active = !isBusy() && document.canRedo();
+        }
+        if (clearSelectionButton != null) {
+            clearSelectionButton.active = !isBusy() && document.selection() != null;
         }
         if (rotateButton != null) {
             rotateButton.active = !isBusy() && document.layerVisible(document.activeLayer());
@@ -1175,7 +1254,9 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
 
         renderPanel(graphics, panelX, panelY, panelWidth, panelHeight);
-        graphics.drawCenteredString(font, title, width / 2, panelY + 9, 0xffffff);
+        if (showTitle()) {
+            graphics.drawCenteredString(font, title, width / 2, panelY + 9, 0xffffff);
+        }
         if (document != null) {
             refreshPreview();
             renderEditor(graphics);
@@ -1215,7 +1296,10 @@ public final class PaintScreen extends PaintingMenuScreen {
         int insideWidth = panelWidth - 2 * MARGIN;
         int viewportBottom = dimensionY - 16;
         if (drawMode) {
-            int areaY = crayonZoomY() + BUTTON_HEIGHT + GAP;
+            int areaY = editorControlsY() + BUTTON_HEIGHT + GAP;
+            if (toolOptionBelowToolbar()) {
+                areaY += BUTTON_HEIGHT + GAP;
+            }
             sourceViewport = null;
             renderPaintingView(graphics, left, areaY, insideWidth, viewportBottom - areaY);
         } else {
@@ -1235,6 +1319,15 @@ public final class PaintScreen extends PaintingMenuScreen {
         graphics.drawString(font, text("width"), left, dimensionY - 11, LABEL_COLOR);
         graphics.drawString(font, text("height"), left + DIMENSION_FIELD_WIDTH + GAP, dimensionY - 11, LABEL_COLOR);
         graphics.drawString(font, text("painting_title"), titleX(), dimensionY - 11, LABEL_COLOR);
+    }
+
+    private boolean showTitle() {
+        if (decorationsButton == null) {
+            return true;
+        }
+        int halfTitleWidth = (font.width(title) + 1) / 2;
+        return width / 2 - halfTitleWidth >= topControlsRight() + GAP
+                && width / 2 + halfTitleWidth <= decorationsButton.getX() - GAP;
     }
 
     private void renderPaintingView(GuiGraphics graphics, int x, int y, int width, int height) {
@@ -1432,10 +1525,19 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
         if (drawingTool == PaintTool.WAND) {
             document.selectWand(x, y, fillTolerance);
+            updateButtons();
             return;
         }
         if (!document.layerVisible(document.activeLayer())) {
             error = text("editor_hidden_layer");
+            return;
+        }
+        if (drawingTool == PaintTool.MOVE) {
+            if (document.beginMove(x, y)) {
+                moveStart = new PaintPixelTools.Pixel(x, y);
+            } else {
+                error = text("move_select_first");
+            }
             return;
         }
         if (drawingTool == PaintTool.FILL) {
@@ -1449,11 +1551,11 @@ public final class PaintScreen extends PaintingMenuScreen {
             case LINE -> {
                 lineEndX = x;
                 lineEndY = y;
-                document.beginLine(x, y, crayonColor);
+                document.beginLine(x, y, crayonColor, brushSize);
             }
-            case BRUSH -> document.beginStroke(x, y, crayonColor);
-            case ERASER -> document.beginToolStroke(drawingTool, x, y, 100);
-            case BURN, DODGE, SMUDGE -> document.beginToolStroke(drawingTool, x, y, effectStrength);
+            case BRUSH -> document.beginStroke(x, y, crayonColor, brushSize);
+            case ERASER -> document.beginToolStroke(drawingTool, x, y, 100, brushSize);
+            case BURN, DODGE, SMUDGE -> document.beginToolStroke(drawingTool, x, y, effectStrength, brushSize);
             default -> throw new IllegalStateException("Tool does not start a paint stroke: " + drawingTool);
         }
         drawingStroke = true;
@@ -1522,7 +1624,7 @@ public final class PaintScreen extends PaintingMenuScreen {
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            if ((drawingStroke || selectionPoints != null) && paintingClip != null) {
+            if ((drawingStroke || selectionPoints != null || moveStart != null) && paintingClip != null) {
                 updateDrawingAt(mouseX, mouseY);
                 return true;
             }
@@ -1541,7 +1643,13 @@ public final class PaintScreen extends PaintingMenuScreen {
                 Math.nextDown((double) (paintingClip.x() + paintingClip.width())));
         double y = Mth.clamp(canvasMouseY(mouseY), paintingClip.y(),
                 Math.nextDown((double) (paintingClip.y() + paintingClip.height())));
-        if (selectionPoints != null) {
+        if (moveStart != null) {
+            int deltaX = paintingViewport.pixelX(x, document.width()) - moveStart.x();
+            int deltaY = paintingViewport.pixelY(y, document.height()) - moveStart.y();
+            if (document.previewMove(deltaX, deltaY)) {
+                previewDirty = true;
+            }
+        } else if (selectionPoints != null) {
             extendSelection(paintingViewport.pixelX(x, document.width()), paintingViewport.pixelY(y, document.height()));
         } else if (drawingLine()) {
             // Let the line renderer clip to the image without changing its slope in the surrounding space.
@@ -1573,11 +1681,17 @@ public final class PaintScreen extends PaintingMenuScreen {
             panningCanvas = false;
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && (drawingStroke || selectionPoints != null || cropDrag != null)) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                && (drawingStroke || selectionPoints != null || moveStart != null || cropDrag != null)) {
             if (canvasGestureActive() && paintingClip != null) {
                 updateDrawingAt(mouseX, mouseY);
             }
-            if (selectionPoints != null) {
+            if (moveStart != null) {
+                moveStart = null;
+                if (document.finishMove()) {
+                    artworkChanged();
+                }
+            } else if (selectionPoints != null) {
                 document.setSelection(currentSelectionPreview());
                 cancelSelectionGesture();
                 updateButtons();
@@ -1669,7 +1783,7 @@ public final class PaintScreen extends PaintingMenuScreen {
     }
 
     private boolean canvasGestureActive() {
-        return selectionPoints != null || drawingStroke && drawingTool != PaintTool.BRUSH;
+        return moveStart != null || selectionPoints != null || drawingStroke && drawingTool != PaintTool.BRUSH;
     }
 
     private boolean snapModifierDown() {
@@ -1689,7 +1803,11 @@ public final class PaintScreen extends PaintingMenuScreen {
     }
 
     private void interruptDrawing() {
-        if (selectionPoints != null) {
+        if (moveStart != null) {
+            moveStart = null;
+            document.cancelMove();
+            previewDirty = true;
+        } else if (selectionPoints != null) {
             cancelSelectionGesture();
         } else if (canvasGestureActive()) {
             drawingStroke = false;
@@ -1749,6 +1867,34 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
     }
 
+    private boolean applyEditorShortcut(int keyCode, int modifiers) {
+        if (document == null || discardAction != null || isBusy() || getFocused() instanceof EditBox) {
+            return false;
+        }
+        PaintEditorShortcut shortcut = PaintClientSettings.editorShortcut(keyCode, modifiers);
+        if (shortcut == null) {
+            return false;
+        }
+        switch (shortcut) {
+            case EYEDROPPER -> {
+                setDrawMode(true);
+                if (!pickingColor) {
+                    startEyedropper();
+                }
+            }
+            case ROTATE -> {
+                if (document.layerVisible(document.activeLayer())) {
+                    setDrawMode(true);
+                    openRotationPanel();
+                }
+            }
+            case UNDO -> undoStroke();
+            case REDO -> redoStroke();
+            default -> selectDrawingTool(shortcut.tool());
+        }
+        return true;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         var overlay = activeOverlay();
@@ -1767,13 +1913,7 @@ public final class PaintScreen extends PaintingMenuScreen {
         if (updateLineModifier(keyCode, modifiers)) {
             return true;
         }
-        if ((keyCode == GLFW.GLFW_KEY_Z || keyCode == GLFW.GLFW_KEY_Y) && hasControlDown()
-                && !(getFocused() instanceof EditBox) && discardAction == null && !isBusy() && document != null) {
-            if (keyCode == GLFW.GLFW_KEY_Z) {
-                undoStroke();
-            } else {
-                redoStroke();
-            }
+        if (applyEditorShortcut(keyCode, modifiers)) {
             return true;
         }
         if (drawMode && document != null && !(getFocused() instanceof EditBox) && discardAction == null && !isBusy()) {
@@ -1820,8 +1960,6 @@ public final class PaintScreen extends PaintingMenuScreen {
             closeRotation();
         } else if (layersPanel != null) {
             layersPanel = null;
-        } else if (toolPanel != null) {
-            toolPanel = null;
         } else if (panelsPanel != null) {
             closePanels();
         } else if (decorationsPanel != null) {
@@ -1937,14 +2075,70 @@ public final class PaintScreen extends PaintingMenuScreen {
         }
     }
 
+    private final class ToolParameterSlider extends AbstractSliderButton {
+        private final PaintTool.Parameter parameter;
+
+        private ToolParameterSlider(int x, int y, int sliderWidth, PaintTool.Parameter parameter) {
+            super(x, y, sliderWidth, BUTTON_HEIGHT, Component.empty(),
+                    (parameter == PaintTool.Parameter.TOLERANCE ? fillTolerance : effectStrength) / 100.0);
+            this.parameter = parameter;
+            active = !isBusy();
+            setTooltip(Tooltip.create(text("tool_option." + parameter.key() + "_hint")));
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(text("tool_option." + parameter.key(), Math.round(value * 100)));
+        }
+
+        @Override
+        protected void applyValue() {
+            int amount = (int) Math.round(value * 100);
+            if (parameter == PaintTool.Parameter.TOLERANCE) {
+                fillTolerance = amount;
+            } else {
+                effectStrength = amount;
+            }
+        }
+    }
+
+    private final class BrushSizeSlider extends AbstractSliderButton {
+        private BrushSizeSlider(int x, int y, int sliderWidth) {
+            super(x, y, sliderWidth, BUTTON_HEIGHT, Component.empty(), (brushSize - 1.0) / (PaintDocument.MAX_BRUSH_SIZE - 1));
+            active = !isBusy();
+            setTooltip(Tooltip.create(text("brush_size_hint")));
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(text(toolbar.sizeOnToolRow() ? "brush_size" : "brush_size_short", brushSize));
+        }
+
+        @Override
+        protected void applyValue() {
+            brushSize = 1 + (int) Math.round(value * (PaintDocument.MAX_BRUSH_SIZE - 1));
+        }
+    }
+
     private final class ToolIconButton extends Button {
-        private final ResourceLocation icon;
+        private ResourceLocation icon;
+        private BooleanSupplier selected = () -> false;
 
         private ToolIconButton(int x, int y, ResourceLocation icon, String label, Runnable action) {
-            super(x, y, BUTTON_HEIGHT, BUTTON_HEIGHT, text(label), button -> action.run(), DEFAULT_NARRATION);
+            this(x, y, BUTTON_HEIGHT, icon, label, action);
+        }
+
+        private ToolIconButton(int x, int y, int buttonWidth, ResourceLocation icon, String label, Runnable action) {
+            super(x, y, buttonWidth, BUTTON_HEIGHT, text(label), button -> action.run(), DEFAULT_NARRATION);
             setTooltip(Tooltip.create(getMessage()));
             this.icon = icon;
             active = !isBusy();
+        }
+
+        private void highlightWhen(BooleanSupplier selected) {
+            this.selected = selected;
         }
 
         @Override
@@ -1955,9 +2149,9 @@ public final class PaintScreen extends PaintingMenuScreen {
             graphics.setColor(brightness, brightness, brightness, 1);
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            graphics.blit(icon, x + 2, y + 2, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+            graphics.blit(icon, x + (getWidth() - ICON_SIZE) / 2, y + 2, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
             graphics.setColor(1, 1, 1, 1);
-            if (icon.equals(EYEDROPPER_ICON) && pickingColor) {
+            if (selected.getAsBoolean()) {
                 graphics.renderOutline(x, y, getWidth(), getHeight(), 0xffffe39a);
             }
         }
@@ -1966,8 +2160,8 @@ public final class PaintScreen extends PaintingMenuScreen {
     private final class RecentColorButton extends AbstractButton {
         private int argb;
 
-        private RecentColorButton(int x, int y) {
-            super(x, y, RECENT_SWATCH_WIDTH, BUTTON_HEIGHT, Component.empty());
+        private RecentColorButton(int x, int y, int swatchWidth) {
+            super(x, y, swatchWidth, BUTTON_HEIGHT, Component.empty());
         }
 
         private void setRecentColor(Integer color) {

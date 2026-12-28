@@ -1,6 +1,7 @@
 package dev.pupsilandia.paintings.client;
 
 import dev.pupsilandia.paintings.PaintingFrame;
+import dev.pupsilandia.paintings.PaintingFrameProfile;
 import dev.pupsilandia.paintings.PaintingFrameSize;
 import dev.pupsilandia.paintings.PaintingFraming;
 import dev.pupsilandia.paintings.PaintingPanels;
@@ -55,6 +56,7 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
     private final PaintCanvasView previewView = new PaintCanvasView();
     private PaintingFrame frameStyle;
     private PaintingFrameSize frameSize;
+    private PaintingFrameProfile frameProfile;
     private boolean outsidePicture;
     private String descriptionDraft;
     private int plaqueStyle;
@@ -64,6 +66,7 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
     private Button framePrevious;
     private Button frameNext;
     private FrameSizeSlider sizeSlider;
+    private Button profileButton;
     private Checkbox outsideCheckbox;
     private Button plaquePrevious;
     private Button plaqueNext;
@@ -96,10 +99,11 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
         this.close = close;
         frameStyle = framing.style();
         frameSize = framing.size();
+        frameProfile = framing.profile();
         outsidePicture = framing.outside();
         plaqueStyle = plaque.style();
         descriptionDraft = plaque.description();
-        plaqueTextPosition = plaque.textPosition();
+        plaqueTextPosition = plaque.enabled() ? plaque.textPosition() : TextPosition.CENTER;
         resize(width, height);
     }
 
@@ -127,7 +131,14 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
         int frameY = previewY + 11;
         framePrevious = arrow(-1, controlsX, frameY, frameText("previous"), this::turnFrame);
         frameNext = arrow(1, right - BUTTON_HEIGHT, frameY, frameText("next"), this::turnFrame);
-        sizeSlider = new FrameSizeSlider(controlsX, frameY + BUTTON_HEIGHT + CONTROL_GAP, controlsWidth);
+        int frameOptionsY = frameY + BUTTON_HEIGHT + CONTROL_GAP;
+        int sizeWidth = (controlsWidth - CONTROL_GAP) / 2;
+        int profileX = controlsX + sizeWidth + CONTROL_GAP;
+        int profileWidth = right - profileX;
+        sizeSlider = new FrameSizeSlider(controlsX, frameOptionsY, sizeWidth);
+        profileButton = Button.builder(profileLabel(profileWidth), button -> toggleProfile())
+                .bounds(profileX, frameOptionsY, profileWidth, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(frameText("profile_hint"))).build();
         outsideCheckbox = PaintingCheckboxes.create(font, controlsX, sizeSlider.getY() + BUTTON_HEIGHT + CONTROL_GAP,
                 controlsWidth, BUTTON_HEIGHT, frameText("outside"), outsidePicture, checked -> outsidePicture = checked);
         outsideCheckbox.setTooltip(Tooltip.create(frameText("outside_hint")));
@@ -135,7 +146,7 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
         int plaqueY = outsideCheckbox.getY() + BUTTON_HEIGHT + 16;
         plaquePrevious = arrow(-1, controlsX, plaqueY, plaqueText("previous_style"), this::turnPlaque);
         plaqueNext = arrow(1, right - BUTTON_HEIGHT, plaqueY, plaqueText("next_style"), this::turnPlaque);
-        List<AbstractWidget> controls = new ArrayList<>(List.of(framePrevious, frameNext, sizeSlider, outsideCheckbox,
+        List<AbstractWidget> controls = new ArrayList<>(List.of(framePrevious, frameNext, sizeSlider, profileButton, outsideCheckbox,
                 plaquePrevious, plaqueNext));
         boolean split = panels.count() > 1;
         int plaqueOptionsY = plaqueY + BUTTON_HEIGHT + CONTROL_GAP;
@@ -185,13 +196,29 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
         updateFrameControls();
     }
 
+    private void toggleProfile() {
+        frameProfile = frameProfile == PaintingFrameProfile.WAVE ? PaintingFrameProfile.FLAT : PaintingFrameProfile.WAVE;
+        profileButton.setMessage(profileLabel(profileButton.getWidth()));
+    }
+
+    private Component profileLabel(int width) {
+        Component name = frameText("profile_" + frameProfile.key());
+        return fitFrameOption("profile", name, width);
+    }
+
+    private Component fitFrameOption(String key, Component value, int width) {
+        Component label = Component.translatable("screen.pupsipaintings.frame." + key, value);
+        return font.width(label) <= width - 8 ? label : value;
+    }
+
     private void updateFrameControls() {
         boolean enabled = frameStyle != PaintingFrame.NONE;
         sizeSlider.active = enabled;
         sizeSlider.setAlpha(enabled ? 1 : 0.5F);
+        profileButton.active = enabled;
         outsideCheckbox.active = enabled;
         outsideCheckbox.setAlpha(enabled ? 1 : 0.5F);
-        if (!enabled && (getFocused() == sizeSlider || getFocused() == outsideCheckbox)) {
+        if (!enabled && (getFocused() == sizeSlider || getFocused() == profileButton || getFocused() == outsideCheckbox)) {
             setFocused(null);
         }
     }
@@ -231,7 +258,7 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
     }
 
     private PaintingFraming framing() {
-        return new PaintingFraming(frameStyle, outsidePicture, frameSize);
+        return new PaintingFraming(frameStyle, outsidePicture, frameSize, frameProfile);
     }
 
     private PaintingPlaque plaque() {
@@ -375,6 +402,10 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
                 turnFrame(change);
                 return true;
             }
+            if (getFocused() == profileButton && profileButton.active) {
+                toggleProfile();
+                return true;
+            }
             if (getFocused() == plaquePrevious || getFocused() == plaqueNext) {
                 turnPlaque(change);
                 return true;
@@ -425,7 +456,7 @@ final class PaintingDecorationsPanel extends PaintingMenuPanel {
                 case STANDARD -> "size_standard";
                 case WIDE -> "size_wide";
             };
-            setMessage(Component.translatable("screen.pupsipaintings.frame.size", frameText(label)));
+            setMessage(fitFrameOption("size", frameText(label), getWidth()));
         }
 
         @Override

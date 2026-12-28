@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 final class PaintDocument {
     static final int MAX_LAYERS = 16;
     static final int MAX_LAYER_NAME = 64;
+    static final int MAX_BRUSH_SIZE = 16;
     private static final int MAX_HISTORY = 16;
     private static final double LINE_SNAP_STEP = Math.PI / 12;
 
@@ -32,6 +33,7 @@ final class PaintDocument {
     @Nullable private BitSet selection;
     @Nullable private Stroke stroke;
     @Nullable private RotationPreview rotation;
+    @Nullable private MovePreview move;
 
     PaintDocument(@Nullable BufferedImage source, int width, int height) {
         this(source, width, height, true);
@@ -51,7 +53,7 @@ final class PaintDocument {
                 layers.add(new LayerState("Image", true, true, width, height, base, new BitSet()));
             }
             layers.add(newLayer("Layer 1"));
-            activeLayer = 1;
+            activeLayer = source == null ? 1 : 0;
         }
     }
 
@@ -246,6 +248,9 @@ final class PaintDocument {
 
     @Nullable
     BitSet selection() {
+        if (move != null) {
+            return copyMask(move.selection());
+        }
         return copyMask(rotation == null ? selection : rotation.result().selection());
     }
 
@@ -254,7 +259,7 @@ final class PaintDocument {
         if (next != null && next.length() > width * height) {
             next.clear(width * height, next.length());
         }
-        if (Objects.equals(selection, next) && rotation == null) {
+        if (Objects.equals(selection, next) && rotation == null && move == null) {
             return false;
         }
         finishEdits();
@@ -282,7 +287,7 @@ final class PaintDocument {
         }
         int[] pixels = resolvedPixels(layers.get(activeLayer));
         BitSet region = PaintPixelTools.contiguous(pixels, width, height, x, y, tolerance, selection);
-        stroke = new Stroke(PaintTool.BRUSH, layers.get(activeLayer), x, y, argb, 1);
+        stroke = new Stroke(PaintTool.BRUSH, layers.get(activeLayer), x, y, argb, 1, 1);
         for (int index = region.nextSetBit(0); index >= 0; index = region.nextSetBit(index + 1)) {
             writeStrokePixel(index % width, index / width, over(argb, pixels[index]));
         }
@@ -294,7 +299,7 @@ final class PaintDocument {
         if (selection == null || selection.isEmpty() || !layerVisible(activeLayer)) {
             return false;
         }
-        stroke = new Stroke(PaintTool.ERASER, layers.get(activeLayer), 0, 0, 0, 1);
+        stroke = new Stroke(PaintTool.ERASER, layers.get(activeLayer), 0, 0, 0, 1, 1);
         for (int index = selection.nextSetBit(0); index >= 0; index = selection.nextSetBit(index + 1)) {
             writeStrokePixel(index % width, index / width, 0);
         }
@@ -319,8 +324,8 @@ final class PaintDocument {
         return composite;
     }
 
-    void beginStroke(int x, int y, int argb) {
-        beginDrawing(PaintTool.BRUSH, x, y, argb, 1);
+    void beginStroke(int x, int y, int argb, int brushSize) {
+        beginDrawing(PaintTool.BRUSH, x, y, argb, 1, brushSize);
     }
 
     void extendStroke(int x, int y) {
@@ -329,8 +334,8 @@ final class PaintDocument {
         }
     }
 
-    void beginLine(int x, int y, int argb) {
-        beginDrawing(PaintTool.LINE, x, y, argb, 1);
+    void beginLine(int x, int y, int argb, int brushSize) {
+        beginDrawing(PaintTool.LINE, x, y, argb, 1, brushSize);
     }
 
     boolean drawLineTo(int x, int y, boolean snap) {
@@ -358,7 +363,7 @@ final class PaintDocument {
         restoreStrokePixels();
         stroke.lastX = endX;
         stroke.lastY = endY;
-        visitSegment(stroke.startX, stroke.startY, endX, endY, this::mark);
+        visitSegment(stroke.startX, stroke.startY, endX, endY, this::stamp);
         return previousLineChanged || !stroke.modified.isEmpty();
     }
 
@@ -368,9 +373,10 @@ final class PaintDocument {
         }
     }
 
-    void beginToolStroke(PaintTool tool, int x, int y, int strength) {
+    void beginToolStroke(PaintTool tool, int x, int y, int strength, int brushSize) {
         switch (tool) {
-            case ERASER, BURN, DODGE, SMUDGE -> beginDrawing(tool, x, y, 0, clamp(strength / 100.0, 0, 1));
+            case ERASER, BURN, DODGE, SMUDGE ->
+                    beginDrawing(tool, x, y, 0, clamp(strength / 100.0, 0, 1), brushSize);
             default -> throw new IllegalArgumentException("Tool does not use a pixel stroke: " + tool);
         }
     }
@@ -390,28 +396,65 @@ final class PaintDocument {
         }
     }
 
-    private void beginDrawing(PaintTool tool, int x, int y, int argb, double strength) {
+    private void beginDrawing(PaintTool tool, int x, int y, int argb, double strength, int brushSize) {
         finishEdits();
         if (!onCanvas(x, y) || !layerVisible(activeLayer) || strength == 0
                 || ((tool == PaintTool.BRUSH || tool == PaintTool.LINE) && argb >>> 24 == 0)) {
             return;
         }
-        stroke = new Stroke(tool, layers.get(activeLayer), x, y, argb, strength);
+        stroke = new Stroke(tool, layers.get(activeLayer), x, y, argb, strength, brushSize);
         if (tool == PaintTool.SMUDGE) {
-            stroke.carried = resolvedPixel(stroke.original, x, y);
+            sampleSmudgeBrush(x, y);
         }
-        mark(x, y);
+        stamp(x, y);
+    }
+
+    private void sampleSmudgeBrush(int x, int y) {
+        int size = stroke.brushSize;
+        int offset = (size - 1) / 2;
+        // Carry the matching patch of colour as the footprint moves across the canvas.
+        for (int row = 0; row < size; row++) {
+            int sampleY = Math.max(0, Math.min(height - 1, y - offset + row));
+            for (int column = 0; column < size; column++) {
+                int sampleX = Math.max(0, Math.min(width - 1, x - offset + column));
+                stroke.carried[row * size + column] = resolvedPixel(stroke.original, sampleX, sampleY);
+            }
+        }
     }
 
     private void extendDrawing(int x, int y) {
         x = Math.max(0, Math.min(width - 1, x));
         y = Math.max(0, Math.min(height - 1, y));
-        visitSegment(stroke.lastX, stroke.lastY, x, y, this::mark);
+        visitSegment(stroke.lastX, stroke.lastY, x, y, this::stamp);
         stroke.lastX = x;
         stroke.lastY = y;
     }
 
-    private void mark(int x, int y) {
+    private void stamp(int x, int y) {
+        int size = stroke.brushSize;
+        if (size == 1) {
+            mark(x, y, 0);
+            return;
+        }
+        // Even diameters center between pixels and extend one extra pixel right and down.
+        int offset = (size - 1) / 2;
+        for (int row = 0; row < size; row++) {
+            int pixelY = y - offset + row;
+            if (pixelY < 0 || pixelY >= height) {
+                continue;
+            }
+            int dy = 2 * row - size + 1;
+            for (int column = 0; column < size; column++) {
+                int pixelX = x - offset + column;
+                int dx = 2 * column - size + 1;
+                if (pixelX >= 0 && pixelX < width && dx * dx + dy * dy <= size * size) {
+                    mark(pixelX, pixelY, row * size + column);
+                }
+            }
+        }
+    }
+
+    private void mark(int x, int y, int brushIndex) {
         int index = y * width + x;
         if ((selection != null && !selection.get(index)) || stroke.visited.get(index)) {
             return;
@@ -424,7 +467,8 @@ final class PaintDocument {
             case ERASER -> erase(previous, stroke.strength);
             case BURN -> PaintPixelTools.burn(previous, stroke.strength);
             case DODGE -> PaintPixelTools.dodge(previous, stroke.strength);
-            case SMUDGE -> stroke.carried = PaintPixelTools.smudge(previous, stroke.carried, stroke.strength);
+            case SMUDGE -> stroke.carried[brushIndex] =
+                    PaintPixelTools.smudge(previous, stroke.carried[brushIndex], stroke.strength);
             default -> previous;
         };
         writeStrokePixel(x, y, next);
@@ -495,6 +539,7 @@ final class PaintDocument {
 
     boolean previewRotation(double clockwiseDegrees) {
         endStroke();
+        cancelMove();
         if (!Double.isFinite(clockwiseDegrees) || !layerVisible(activeLayer)) {
             return false;
         }
@@ -555,6 +600,90 @@ final class PaintDocument {
         return true;
     }
 
+    boolean beginMove(int x, int y) {
+        finishEdits();
+        if (!onCanvas(x, y) || !layerVisible(activeLayer) || selection == null || !selection.get(y * width + x)) {
+            return false;
+        }
+        int left = width;
+        int right = 0;
+        int top = selection.nextSetBit(0) / width;
+        int bottom = (selection.length() - 1) / width;
+        for (int index = selection.nextSetBit(0); index >= 0; index = selection.nextSetBit(index + 1)) {
+            left = Math.min(left, index % width);
+            right = Math.max(right, index % width);
+        }
+        LayerState layer = layers.get(activeLayer);
+        move = new MovePreview(resolvedPixels(layer), -left, width - 1 - right, -top, height - 1 - bottom,
+                0, 0, layer, selection);
+        return true;
+    }
+
+    boolean previewMove(int deltaX, int deltaY) {
+        if (move == null) {
+            return false;
+        }
+        int x = Math.max(move.minDeltaX(), Math.min(move.maxDeltaX(), deltaX));
+        int y = Math.max(move.minDeltaY(), Math.min(move.maxDeltaY(), deltaY));
+        if (x == move.deltaX() && y == move.deltaY()) {
+            return false;
+        }
+
+        LayerState original = layers.get(activeLayer);
+        LayerState edited = original;
+        BitSet shifted = selection;
+        if (x != 0 || y != 0) {
+            int offset = y * width + x;
+            shifted = new BitSet(width * height);
+            for (int from = selection.nextSetBit(0); from >= 0; from = selection.nextSetBit(from + 1)) {
+                shifted.set(from + offset);
+            }
+            BitSet affected = copyMask(selection);
+            affected.or(shifted);
+            int[] pixels = move.original();
+            for (int index = affected.nextSetBit(0); index >= 0; index = affected.nextSetBit(index + 1)) {
+                int previous = pixels[index];
+                // Clear the source before compositing from the original, including overlapping moves.
+                int next = selection.get(index) ? 0 : previous;
+                if (shifted.get(index)) {
+                    next = over(pixels[index - offset], next);
+                }
+                if (next != previous) {
+                    if (edited == original) {
+                        edited = writableAtSize(original);
+                    }
+                    writePixel(edited, index, next);
+                }
+            }
+        }
+        move = new MovePreview(move.original(), move.minDeltaX(), move.maxDeltaX(), move.minDeltaY(), move.maxDeltaY(),
+                x, y, edited, shifted);
+        composite = null;
+        return true;
+    }
+
+    boolean finishMove() {
+        if (move == null) {
+            return false;
+        }
+        var finished = move;
+        cancelMove();
+        if (finished.deltaX() == 0 && finished.deltaY() == 0) {
+            return false;
+        }
+        recordChange();
+        layers.set(activeLayer, finished.layer());
+        selection = finished.selection();
+        return true;
+    }
+
+    void cancelMove() {
+        if (move != null) {
+            move = null;
+            composite = null;
+        }
+    }
+
     boolean canUndo() {
         return (stroke != null && !stroke.modified.isEmpty()) || !undoHistory.isEmpty();
     }
@@ -589,6 +718,7 @@ final class PaintDocument {
     private void finishEdits() {
         endStroke();
         cancelRotation();
+        cancelMove();
     }
 
     private void recordChange() {
@@ -641,7 +771,15 @@ final class PaintDocument {
     }
 
     private LayerState viewLayer(int index) {
-        return index == activeLayer && stroke != null && stroke.edit != null ? stroke.edit : layers.get(index);
+        if (index == activeLayer) {
+            if (move != null) {
+                return move.layer();
+            }
+            if (stroke != null && stroke.edit != null) {
+                return stroke.edit;
+            }
+        }
+        return layers.get(index);
     }
 
     private int[] resolvedPixels(LayerState layer) {
@@ -799,14 +937,15 @@ final class PaintDocument {
         private final int startY;
         private final int argb;
         private final double strength;
+        private final int brushSize;
+        private final int[] carried;
         private final BitSet visited = new BitSet();
         private final BitSet modified = new BitSet();
         private int lastX;
         private int lastY;
-        private int carried;
         private LayerState edit;
 
-        private Stroke(PaintTool tool, LayerState original, int x, int y, int argb, double strength) {
+        private Stroke(PaintTool tool, LayerState original, int x, int y, int argb, double strength, int brushSize) {
             this.tool = tool;
             this.original = original;
             this.startX = x;
@@ -815,6 +954,8 @@ final class PaintDocument {
             this.lastY = y;
             this.argb = argb;
             this.strength = strength;
+            this.brushSize = Math.max(1, Math.min(MAX_BRUSH_SIZE, brushSize));
+            this.carried = tool == PaintTool.SMUDGE ? new int[this.brushSize * this.brushSize] : null;
         }
     }
 
@@ -822,6 +963,10 @@ final class PaintDocument {
     }
 
     private record RotationPreview(double degrees, int[] original, PaintPixelTools.Rotation result) {
+    }
+
+    private record MovePreview(int[] original, int minDeltaX, int maxDeltaX, int minDeltaY, int maxDeltaY,
+                               int deltaX, int deltaY, LayerState layer, BitSet selection) {
     }
 
     record LayerState(String name, boolean visible, boolean sourceBacked, int width, int height, int[] pixels,

@@ -2,6 +2,7 @@ package dev.pupsilandia.paintings.client;
 
 import dev.pupsilandia.paintings.PaintingFormat;
 import dev.pupsilandia.paintings.PaintingFrame;
+import dev.pupsilandia.paintings.PaintingFrameProfile;
 import dev.pupsilandia.paintings.PaintingFrameSize;
 import dev.pupsilandia.paintings.PaintingFraming;
 import dev.pupsilandia.paintings.PaintingItem;
@@ -36,6 +37,7 @@ record PaintProjectFile(PaintDocument.Project document, String title, boolean gl
     private static final int PLAQUE_VERSION = 4;
     private static final int FRAME_SIZE_VERSION = 5;
     private static final int PLAQUE_TEXT_POSITION_VERSION = 6;
+    private static final int FRAME_PROFILE_VERSION = 7;
     private static final long MAX_FILE_BYTES = 32L * 1024 * 1024;
 
     PaintProjectFile(PaintDocument.Project document, String title, boolean glow, PaintingFraming framing) {
@@ -55,7 +57,7 @@ record PaintProjectFile(PaintDocument.Project document, String title, boolean gl
                 throw new IOException("Unsupported PupsiPaintings project format");
             }
             int version = input.readInt();
-            if (version < LEGACY_VERSION || version > PLAQUE_TEXT_POSITION_VERSION) {
+            if (version < LEGACY_VERSION || version > FRAME_PROFILE_VERSION) {
                 throw new IOException("Unsupported PupsiPaintings project format");
             }
             String title = readName(input, PaintingItem.MAX_TITLE_LENGTH);
@@ -63,6 +65,9 @@ record PaintProjectFile(PaintDocument.Project document, String title, boolean gl
             int frame = input.readUnsignedByte();
             PaintingFraming framing = version == LEGACY_VERSION
                     ? new PaintingFraming(PaintingFrame.byNetworkId(frame), false) : PaintingFraming.unpack(frame);
+            if (version < FRAME_PROFILE_VERSION && framing.profile() != PaintingFrameProfile.WAVE) {
+                throw new IOException("Frame profile requires project format version 7");
+            }
             PaintingPanels panels = version >= PANELS_VERSION
                     ? PaintingPanels.byNetworkId(input.readUnsignedByte()) : PaintingPanels.SINGLE;
             if (panels == null) {
@@ -150,6 +155,9 @@ record PaintProjectFile(PaintDocument.Project document, String title, boolean gl
     }
 
     private int fileVersion() {
+        if (framing.profile() != PaintingFrameProfile.WAVE) {
+            return FRAME_PROFILE_VERSION;
+        }
         if (plaque.textPosition() != TextPosition.ABOVE) {
             return PLAQUE_TEXT_POSITION_VERSION;
         }

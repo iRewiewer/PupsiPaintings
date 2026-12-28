@@ -43,6 +43,11 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
     private int x;
     private int y;
     private int panelWidth;
+    private int panelHeight;
+    private int screenWidth;
+    private int screenHeight;
+    private boolean shortcutsOpen;
+    private final PaintShortcutControls shortcuts = new PaintShortcutControls();
     private List<AbstractWidget> widgets = List.of();
 
     PaintSettingsPanel(Font font, int width, int height, boolean remember, Consumer<Boolean> onChange, Runnable onClose) {
@@ -63,16 +68,26 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
     }
 
     void resize(int width, int height) {
+        screenWidth = width;
+        screenHeight = height;
         GuiEventListener focused = getFocused();
         int focusIndex = focused == null ? 0 : Math.max(0, widgets.indexOf(focused));
         setFocused(null);
         setDragging(false);
 
         panelWidth = Math.min(PANEL_WIDTH, width - 16);
+        panelHeight = shortcutsOpen ? shortcuts.panelHeight(height) : Math.min(PANEL_HEIGHT, height - 12);
         x = (width - panelWidth) / 2;
-        y = (height - PANEL_HEIGHT) / 2;
+        y = (height - panelHeight) / 2;
+        if (shortcutsOpen) {
+            setWidgets(shortcuts.widgets(x, y, panelWidth, panelHeight, this::rebuild, this::closeShortcuts), focusIndex);
+            return;
+        }
+
         int controlWidth = panelWidth - 2 * PADDING;
-        Checkbox rememberColors = PaintingCheckboxes.create(font, x + PADDING, y + 32, controlWidth, BUTTON_HEIGHT,
+        int rowGap = Math.min(25, (panelHeight - 32 - PADDING - BUTTON_HEIGHT) / 4);
+        int controlHeight = Math.min(BUTTON_HEIGHT, rowGap - 2);
+        Checkbox rememberColors = PaintingCheckboxes.create(font, x + PADDING, y + 32, controlWidth, controlHeight,
                 Component.translatable("screen.pupsipaintings.settings.remember_colors"), remember, checked -> {
                     remember = checked;
                     onChange.accept(checked);
@@ -81,10 +96,10 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
 
         String lightingHints = onHeldGlowChange == null ? "screen.pupsipaintings.settings.glow_"
                 : "screen.pupsipaintings.placed_lighting.";
-        GlowLevelSlider canvas = new GlowLevelSlider(x + PADDING, y + 57, controlWidth, BUTTON_HEIGHT, glowLevel,
+        GlowLevelSlider canvas = new GlowLevelSlider(x + PADDING, y + 32 + rowGap, controlWidth, controlHeight, glowLevel,
                 GlowLevelSlider.CANVAS_LABEL, Component.translatable(lightingHints + "level_hint"),
                 value -> glowLevel = value);
-        GlowLevelSlider emission = new GlowLevelSlider(x + PADDING, y + 82, controlWidth, BUTTON_HEIGHT, glowEmissionLevel,
+        GlowLevelSlider emission = new GlowLevelSlider(x + PADDING, y + 32 + 2 * rowGap, controlWidth, controlHeight, glowEmissionLevel,
                 GlowLevelSlider.EMISSION_LABEL, Component.translatable(lightingHints + "emission_level_hint"),
                 value -> glowEmissionLevel = value);
         CycleButton<Integer> zoomStep = CycleButton.<Integer>builder(
@@ -92,16 +107,43 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
                         zoomStepPercent)
                 .withValues(ZOOM_STEPS)
                 .withTooltip(step -> Tooltip.create(Component.translatable("screen.pupsipaintings.settings.zoom_step_hint")))
-                .create(x + PADDING, y + 107, controlWidth, BUTTON_HEIGHT,
+                .create(x + PADDING, y + 32 + 3 * rowGap, controlWidth, controlHeight,
                         Component.translatable("screen.pupsipaintings.settings.zoom_step"),
                         (button, step) -> zoomStepPercent = step);
 
-        int doneWidth = 72;
+        int footerY = y + panelHeight - PADDING - BUTTON_HEIGHT;
+        int doneWidth = Math.min(72, controlWidth / 2);
+        Button editorShortcuts = Button.builder(Component.translatable("screen.pupsipaintings.settings.shortcuts"),
+                        button -> openShortcuts())
+                .bounds(x + PADDING, footerY, controlWidth - doneWidth - 6, BUTTON_HEIGHT).build();
         Button done = Button.builder(Component.translatable("gui.done"), button -> onClose.run())
-                .bounds(x + panelWidth - PADDING - doneWidth, y + PANEL_HEIGHT - PADDING - BUTTON_HEIGHT,
-                        doneWidth, BUTTON_HEIGHT).build();
-        widgets = List.of(rememberColors, canvas, emission, zoomStep, done);
-        setFocused(widgets.get(focusIndex));
+                .bounds(x + panelWidth - PADDING - doneWidth, footerY, doneWidth, BUTTON_HEIGHT).build();
+        setWidgets(List.of(rememberColors, canvas, emission, zoomStep, editorShortcuts, done), focusIndex);
+    }
+
+    private void setWidgets(List<AbstractWidget> next, int focusIndex) {
+        widgets = next;
+        AbstractWidget candidate = widgets.get(Math.min(focusIndex, widgets.size() - 1));
+        if (candidate.active) {
+            setFocused(candidate);
+        }
+    }
+
+    private void rebuild() {
+        resize(screenWidth, screenHeight);
+    }
+
+    private void openShortcuts() {
+        shortcutsOpen = true;
+        setFocused(null);
+        rebuild();
+    }
+
+    private void closeShortcuts() {
+        shortcuts.endCapture();
+        shortcutsOpen = false;
+        setFocused(null);
+        rebuild();
     }
 
     void saveSettings() {
@@ -115,9 +157,9 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(x, y, x + panelWidth, y + PANEL_HEIGHT, 0xff20232a);
-        PaintingGuiOutline.draw(graphics, x, y, panelWidth, PANEL_HEIGHT, 0xff6a707d);
-        graphics.drawCenteredString(font, Component.translatable("screen.pupsipaintings.settings"),
+        graphics.fill(x, y, x + panelWidth, y + panelHeight, 0xff20232a);
+        PaintingGuiOutline.draw(graphics, x, y, panelWidth, panelHeight, 0xff6a707d);
+        graphics.drawCenteredString(font, shortcutsOpen ? shortcuts.title() : Component.translatable("screen.pupsipaintings.settings"),
                 x + panelWidth / 2, y + PADDING, 0xffe6e9f1);
         for (AbstractWidget widget : widgets) {
             widget.render(graphics, mouseX, mouseY, partialTick);
@@ -133,10 +175,13 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
-        if (mouseX < x || mouseX >= x + panelWidth || mouseY < y || mouseY >= y + PANEL_HEIGHT) {
+        if (mouseX < x || mouseX >= x + panelWidth || mouseY < y || mouseY >= y + panelHeight) {
             onClose.run();
         } else {
             super.mouseClicked(event, doubleClick);
+        }
+        if (getFocused() != null && !widgets.contains(getFocused())) {
+            setFocused(null);
         }
         return true;
     }
@@ -144,8 +189,15 @@ final class PaintSettingsPanel extends AbstractContainerEventHandler {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key();
+        if (shortcutsOpen && shortcuts.captureKey(keyCode, event.modifiers())) {
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            onClose.run();
+            if (shortcutsOpen) {
+                closeShortcuts();
+            } else {
+                onClose.run();
+            }
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_TAB) {
