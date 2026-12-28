@@ -40,9 +40,9 @@ dependencies {
 }
 
 apply from: new File(common, 'gradle/layered-sources.gradle')
-def sourceRoots = [projectDir, gameLayers.first(), previousFabric, componentFabric] +
+def sourceRoots = ([projectDir, gameLayers.first(), previousFabric, componentFabric] +
         gameLayers.tail().collectMany { [new File(it, 'fabric'), it] } +
-        [new File(common, 'fabric'), common]
+        [new File(common, 'fabric'), common]).unique()
 useLayeredSources(sourceSets.main.java, sourceRoots.collect { new File(it, 'src/main/java') })
 useLayeredSources(sourceSets.main.resources, sourceRoots.collect { new File(it, 'src/main/resources') })
 

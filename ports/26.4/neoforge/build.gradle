@@ -5,13 +5,18 @@ plugins {
 def common = file('../../..')
 def properties = new Properties()
 new File(common, 'gradle.properties').withInputStream { properties.load(it) }
-def targets = ['26.4': '26.4.0.34-beta', '26.4.1': '26.4.1.5-beta']
+def supportedNeoForge = [
+        '26.4': ['26.4.0.34-beta'],
+        '26.4.1': ['26.4.1.5-beta', '26.4.1.7-beta']
+]
 def targetMinecraft = providers.gradleProperty('pupsiMinecraft').getOrElse('26.4')
-def targetNeoForge = targets[targetMinecraft]
+def targetNeoForge = supportedNeoForge[targetMinecraft]?.first()
 if (targetNeoForge == null) {
     throw new GradleException("Unsupported Minecraft build target ${targetMinecraft}")
 }
 def verifyAcrossPatches = providers.gradleProperty('verifyAcrossPatches').getOrElse('true').toBoolean()
+def declaredNeoForge = verifyAcrossPatches ? supportedNeoForge.values().flatten() : supportedNeoForge[targetMinecraft]
+def neoForgeRange = declaredNeoForge.collect { "[${it}]" }.join(',')
 
 version = properties.getProperty('modVersion')
 group = 'dev.pupsilandia.paintings'
@@ -70,7 +75,7 @@ tasks.named('processResources', ProcessResources).configure {
     def metadata = [
             modVersion: version,
             minecraftRange: verifyAcrossPatches ? '[26.4],[26.4.1]' : "[${targetMinecraft}]",
-            neoForgeRange: verifyAcrossPatches ? '[26.4.0.34-beta],[26.4.1.5-beta]' : "[${targetNeoForge}]"
+            neoForgeRange: neoForgeRange
     ]
     inputs.properties metadata
     filesMatching('META-INF/neoforge.mods.toml') {

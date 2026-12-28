@@ -2,7 +2,7 @@
 
 PupsiPaintings lets you turn your own images into Minecraft paintings. Import and crop a photo or screenshot, edit it in-game, then display it with a 3D frame and plaque or set it on an easel.
 
-The **PupsiPaintings 1.0.0** Pupsilandia build targets **Minecraft 1.20.1** and **Forge 47.4.20**. The earlier **1.20** builds covered Forge, Fabric, and NeoForge from Minecraft 1.20 through 26.4.1 where available. See the [loader compatibility notes](.docs/compatibility.md) for the tested versions, Java requirements, and shared JARs. For multiplayer, use the same mod version and loader on the server and each client.
+**PupsiPaintings 1.0.0** targets Minecraft **1.20.1** on Forge and Fabric, and **1.21.1**, **1.21.4**, **1.21.11**, **26.3**, and **26.4.1** on Fabric and NeoForge. Choose the JAR that matches your Minecraft version and loader. For multiplayer, use matching builds on the server and client. The [compatibility notes](.docs/compatibility.md) cover the earlier ports and their shared JARs.
 
 ## In Minecraft
 
